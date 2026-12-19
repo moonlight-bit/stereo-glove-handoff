@@ -1,0 +1,9 @@
+{
+  "title": "C4 D4 C4",
+  "bpm": 80,
+  "notes": [
+    {"time_ms": 0, "duration_ms": 500, "note": "C4", "finger": 2},
+    {"time_ms": 750, "duration_ms": 500, "note": "D4", "finger": 3},
+    {"time_ms": 1500, "duration_ms": 500, "note": "C4", "finger": 2}
+  ]
+}
