@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "modules" / "strain" / "software" / "ps"))
 
 from strain_uart import Calibration, FingerCalibration, PreviewCalibration, StrainSerial
+from joint_input import merge_angles
 from vision_latest import LatestVision
 from wrist_ring import RingCalibration, WristRingTracker
 
@@ -77,6 +78,7 @@ def main():
     parser.add_argument("--bend-alpha", type=float, default=0.25)
     parser.add_argument("--bend-deadband", type=float, default=16.0)
     parser.add_argument("--position", type=float, nargs=3, default=(0.0, 0.0, 0.31))
+    parser.add_argument("--joint-json", type=Path, help="PL finger angles, independent of wrist")
     parser.add_argument("--vision-json", type=Path,
                         help="optimized stereo latest.json; omitted disables camera input")
     parser.add_argument("--wrist-calibration", type=Path,
@@ -135,9 +137,9 @@ def main():
 
                 now = time.monotonic()
                 camera_valid = False
-                if vision is not None:
+                if vision is not None and now >= next_send:
                     camera = vision.poll(now)
-                    if camera is not None and pose is not None:
+                    if camera is not None and pose is not None and camera.sequence != camera_sequence:
                         estimate = wrist.update(camera.markers, pose["quaternion_wxyz"])
                         if estimate is not None:
                             camera_position = estimate.xyz_camera_m
@@ -146,8 +148,11 @@ def main():
                 if now - last_strain_time > 0.5:
                     raise RuntimeError("No fresh strain frame for 0.5 s")
                 if pose is not None and latest_strain is not None and now >= next_send:
+                    measurement = finger_bend(calibration, latest_strain.raw)
+                    if args.joint_json:
+                        measurement = merge_angles(measurement, args.joint_json, now)
                     filtered_bend = smooth_bend(filtered_bend,
-                                                finger_bend(calibration, latest_strain.raw),
+                                                measurement,
                                                 args.bend_alpha, args.bend_deadband)
                     bend = tuple(int(round(value)) for value in filtered_bend)
                     udp.sendto(packet(sequence, pose["timestamp_us"],

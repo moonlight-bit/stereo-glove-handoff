@@ -35,7 +35,7 @@ class LatestVision:
                 document = json.loads(self.path.read_text(encoding="utf-8"))
                 self.sample = self._decode(document)
                 self.mtime_ns = mtime_ns
-                self.received_at = now
+                self.received_at = now - max(0.0, time.time() - mtime_ns * 1e-9)
         except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
             self.sample = None
         if (self.sample is not None and self.received_at is not None
