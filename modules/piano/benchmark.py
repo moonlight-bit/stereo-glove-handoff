@@ -2,6 +2,7 @@
 import math
 import time
 from teaching_view import Preview
+from display565 import Screen,snapshot
 from piano import BASE, Engine, Lesson, NAMES, fk, load
 from fixtures import demo, samples
 from calibrate import fit
@@ -37,16 +38,24 @@ def main():
             if run:
                 ts.append((time.perf_counter()-t)*1000)
     stats('step + judge + single FK',ts)
-    view=Preview()
     seq=list(events.values())
     assert len(seq)==4
-    ts=[]
-    for i in range(36):
-        t=time.perf_counter()
-        view.paint(seq[i%4])
-        if i>=4:
-            ts.append(1000*(time.perf_counter()-t))
-    stats('rebuild cache',ts)
+    t=time.perf_counter()
+    native=Screen(score)
+    print('RGB565 setup ms',round((time.perf_counter()-t)*1000,2))
+    for name,view in [('Pillow',Preview()),('RGB565',native)]:
+        for switch in (False,True):
+            ts=[]
+            for i in range(184):
+                a=[26+12*math.sin(i*.13),12+8*math.cos(i*.09)]
+                s=seq[i%4] if switch else events['wrong_finger']
+                state=s[:3]+(a,)+s[4:]
+                t=time.perf_counter()
+                view.paint(state)
+                if i>=4:ts.append(1000*(time.perf_counter()-t))
+            stats(name+(' switching' if switch else ' motion'),ts)
+    for code,state in events.items():
+        snapshot(native.paint(state)).save(str(BASE/'build'/(code+'.png')))
 
 
 if __name__=='__main__':main()

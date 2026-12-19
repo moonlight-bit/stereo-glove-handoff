@@ -47,3 +47,7 @@ if __name__=='__main__':
     (out/'samples.demo.json').write_text(json.dumps(data,indent=2),encoding='utf8')
     (out/'keys.demo.json').write_text(json.dumps(fit(data),indent=2),encoding='utf8')
     (out/'demo.jsonl').write_text(''.join(json.dumps(v)+'\n' for v in demo()),encoding='utf8')
+    # Independent of the detector. These are the synthetic physical strikes, including mistakes.
+    (out/'truth.demo.csv').write_text(
+        'time_ms,note,finger\n281.25,C4,2\n937.5,D4,2\n1875,E4,3\n2390.625,D4,3\n3062.5,C4,2\n',
+        encoding='ascii')

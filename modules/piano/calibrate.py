@@ -3,14 +3,17 @@ import json
 import argparse
 from pathlib import Path
 import numpy as np
-from piano import NAMES, load
+from piano import Engine, NAMES, load, unpack
+from observe import newer
 
 
-def fit(doc):
+def fit_plane(doc):
     # near left, near right, far right, far left. Keep independent check points out of the fit.
     w,d=float(doc['key_mm']),float(doc['depth_mm'])
     src=np.array(doc['corners_camera_mm'],float)
-    if src.shape!=(4,3) or not np.isfinite(src).all() or not (w>0 and d>0):
+    if (src.shape!=(4,3) or not np.isfinite(src).all() or (src[:,2]<=0).any()
+            or not (w>0 and d>0) or not np.isfinite([w,d,doc['max_fit_error_mm']]).all()
+            or doc['max_fit_error_mm']<=0):
         raise ValueError('Four valid corners and measured dimensions required')
     dst=np.array([[0,0,0],[7*w,0,0],[7*w,d,0],[0,d,0]],float)
     u,s,v=np.linalg.svd((src-src.mean(0)).T.dot(dst-dst.mean(0)))
@@ -30,9 +33,14 @@ def fit(doc):
     err=[residual(src,dst),residual(check,truth)]
     if max(err)>doc['max_fit_error_mm'] or project([0,0,0])[2]<=0:
         raise ValueError('Check corner order, scale and independent residuals: %s'%err)
-    out=dict(source=doc['source'],origin_mm=origin.tolist(),axes=axes.tolist(),
-             key_mm=w,depth_mm=d,margin_mm=doc['margin_mm'],timeout_ms=doc['timeout_ms'],
-             max_residuals_mm=err,fingers={})
+    return dict(source=doc['source'],origin_mm=origin.tolist(),axes=axes.tolist(),
+                key_mm=w,depth_mm=d,max_residuals_mm=err)
+
+
+def fit(doc):
+    out=fit_plane(doc)
+    def project(p):return (np.asarray(p)-out['origin_mm']).dot(np.asarray(out['axes']).T)
+    out.update(margin_mm=doc['margin_mm'],timeout_ms=doc['timeout_ms'],fingers={})
     for k in NAMES:
         obs=doc['fingers'][k]
         f=float(obs['forward_mm'])
@@ -55,11 +63,52 @@ def fit(doc):
     return out
 
 
+def from_takes(sheet,paths,forward,margin=2.,timeout=80.,gap=3.):
+    """Build the per-finger bands from separate stationary segments in one configuration."""
+    if not np.isfinite([margin,timeout,gap]+list(forward)).all() or gap<=0 or min(forward)<0:
+        raise ValueError('Invalid protocol parameters')
+    doc=dict(sheet,margin_mm=margin,timeout_ms=timeout,min_gap_mm=gap,fingers={})
+    for k,offset in zip(NAMES,forward):
+        f=doc['fingers'][k]=dict(forward_mm=offset)
+        for phase in ('touch','hover'):
+            rows=[]
+            old=None
+            with paths[k,phase].open(encoding='utf8') as src:
+                for line in src:
+                    msg=unpack(json.loads(line))
+                    if (msg.get('kind'),msg.get('mode'),msg.get('detector'))!=('vga60.joints.v1','dual','pl_rl'):
+                        raise ValueError('Wrong joint protocol')
+                    if not newer(msg,old):continue
+                    old=msg
+                    if msg['status'] not in ('both','partial') or k not in msg.get('degrees',{}):
+                        continue
+                    xyz=np.asarray(msg['xyz_mm'][k],float)
+                    if (xyz.shape!=(3,3) or not np.isfinite(xyz).all() or np.any(xyz[:,2]<=0)
+                            or not 0<=msg['degrees'][k]<=180):
+                        raise ValueError('Invalid observation in '+str(paths[k,phase]))
+                    rows.append(xyz.tolist())
+            f[phase]=rows
+    cal=fit(doc)
+    Engine(cal)
+    cal['sample_counts']={k:{phase:len(doc['fingers'][k][phase]) for phase in ('touch','hover')} for k in NAMES}
+    return cal
+
+
 if __name__=='__main__':
     ap=argparse.ArgumentParser()
     ap.add_argument('samples',type=Path)
     ap.add_argument('out',type=Path)
+    ap.add_argument('--takes',type=Path,help='directory containing index_touch.jsonl etc.')
+    ap.add_argument('--forward',type=float,nargs=2,metavar=('INDEX','MIDDLE'))
+    ap.add_argument('--margin',type=float,default=2.)
+    ap.add_argument('--timeout',type=float,default=80.)
+    ap.add_argument('--gap',type=float,default=3.)
     args=ap.parse_args()
-    result=fit(load(args.samples))
+    if args.takes:
+        if args.forward is None:ap.error('--takes requires two measured --forward distances in mm')
+        paths={(k,p):args.takes/(k+'_'+p+'.jsonl') for k in NAMES for p in ('touch','hover')}
+        result=from_takes(load(args.samples),paths,args.forward,args.margin,args.timeout,args.gap)
+    else:
+        result=fit(load(args.samples))
     with args.out.open('x',encoding='utf8') as out:
         json.dump(result,out,indent=2,allow_nan=False)

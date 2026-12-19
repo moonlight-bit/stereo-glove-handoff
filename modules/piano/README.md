@@ -6,7 +6,9 @@
 
 ![板上软件渲染的合成错指示例](preview/arm-wrong_finger.png)
 
-图中两手都落在 D4。左侧金色的 3 表示应使用中指，右侧青色的 2 表示实际输入为食指。此图由 ARM 将模拟动作画到内存后保存，未接入实时相机。画面把输入手指对齐到对应键的中心，掌部和其余手指沿用模型推断。运动学、判键和显示分别测试。
+图中两手都落在 D4。左侧金色的 3 表示应使用中指，右侧青色的 2 表示模拟输入为食指。此图由板上 ARM 在内存中绘制并保存。示例图将指尖对齐到键中心。连续练习时按当前指腹的 X 和归一化键深移动练习手，食中两指各有一个弯曲角，掌部和其余手指由模型推断。
+
+**当前进度**　ACZ7015 上连续 60 秒合成回放，处理了 3,840 条 64 Hz 输入，按时绘制 3,600 帧 1280×720 RGB565 画面。未接相机或 HDMI，尚无实物纸键准确率。下一步是采集纸键触碰与悬空数据。
 
 ## 复现板上测试
 
@@ -16,19 +18,20 @@
 make test
 python3 -B fixtures.py
 python3 -B piano.py --replay build/demo.jsonl --calibration build/keys.demo.json
-python3 -B teaching_view.py
+python3 -B practice.py --cycles 16 --save-last build/last.png
+python3 -B evaluate.py build/demo.jsonl build/keys.demo.json build/truth.demo.csv --tolerance-ms 50
 python3 -B benchmark.py
 ```
 
-预期 13 项测试通过，240 帧回放中出现正确、错指、错键、正确、正确五次落键，最终进度 3/3。绘图程序在 build 下生成 correct、wrong_finger、wrong_key 和 untracked 四张 PNG。失跟图取自一根手指暂时缺失的片段。只有持续按键因超时被关闭时，事件流才额外发 lost。演示中没有扬声器输出。
+预期 25 项测试通过，包括局部绘制与整帧重画的 42 种像素对照。每轮 240 条模拟输入，正确、错指、错键、正确、正确五次落键，进度 3/3。评估程序检查五次实际落键，包含两次教学失误。benchmark.py 在 build 下生成 correct、wrong_finger、wrong_key 和 untracked 四张 PNG。练习程序默认跑四轮。最后一张图在计时结束后保存。可在开发电脑上用 Python 3.8+ 和 Node 执行 `python stage.py build/PianoMotion-ARM.zip`，生成含 JS 参考值的独立源码测试包，拒绝覆盖已有文件。
 
 Windows 本地复测使用 MinGW、Node 和含 NumPy、Pillow 的 Python。用以下 PowerShell 命令替代 make test。后续把 python3 改成对应的 python。
 
 ```powershell
 New-Item -ItemType Directory -Force -Path build | Out-Null
-g++.exe -std=c++11 -O2 -Wall -Wextra -pedantic -shared -static '-Wl,--export-all-symbols' core.cpp -o build/piano.dll
+g++.exe -std=c++11 -O2 -Wall -Wextra -pedantic -shared -static '-Wl,--export-all-symbols' core.cpp hand565.cpp -o build/piano.dll
 node.exe reference.cjs | Set-Content -Encoding ascii build/refs.jsonl
-python -B test_piano.py -v
+python -B -m unittest -v test_piano test_paper test_screen
 ```
 
 ## 已验证的边界
@@ -37,15 +40,19 @@ python -B test_piano.py -v
 
 - [reference.cjs](reference.cjs) 从仓库的 hand_math.js 和 hand_view.js 获取参考。板上 C++ 对照 128 组姿态各 21 点，最大位置差 1.42×10⁻¹⁴ mm，投影差 1.14×10⁻¹³。该差值只度量数学移植的一致性。
 - 两轮原有关节 JSONL 与仓库测试窗口按发送号、源帧号对齐。A 轮 990/1010 帧双指完整，B 轮 1023/1026。程序按有效指读取，23 帧仅中指可用。历史记录没有纸键真值，未用于测量触键准确率。原始采集数据不随测试包分发。
-- ARM 端普通用户在独立临时目录中运行。下表为最近一次合成输入的分项用时，单位毫秒。无相机竞争、文件读取、显示搬运和 HDMI 输出，程序未按 64 Hz 限速。绘图只更新一只活动手，示范手随目标切换。
+- [benchmark.py](benchmark.py) 在 ARM 普通用户临时目录中顺序运行新旧绘图，给两版相同的合成输入。各丢弃前四帧，再记录 180 次。固定界面的动作测试只改变角度，切换测试循环四种反馈。旧版缓存示范手，新版逐帧重画可见的两只手。以下为未限速的分项用时，单位毫秒，不含截图、初始化和显示搬运。
 
 | ARM 软件路径 | 次数 | 均值 | P95 | 最大 |
 | --- | ---: | ---: | ---: | ---: |
-| 两指状态更新、教学判断及一次 FK | 1200 | 1.370 | 1.425 | 1.939 |
-| 1280×720，背景命中缓存，局部重画练习手 | 180 | 15.069 | 15.282 | 16.093 |
-| 切换提示、示范和键位，重建背景 | 32 | 86.435 | 89.897 | 90.379 |
+| 两指状态更新、教学判断及一次 FK | 1200 | 1.308 | 1.358 | 1.996 |
+| Pillow 连续动作 | 180 | 14.514 | 14.717 | 15.571 |
+| RGB565 连续动作 | 180 | 2.879 | 2.938 | 3.058 |
+| Pillow 切换提示 | 180 | 83.405 | 86.758 | 88.981 |
+| RGB565 切换提示 | 180 | 4.831 | 5.781 | 6.102 |
 
-60 Hz 每帧预算约 16.67 ms。即使局部重画也余量很小，切换提示耗时约五帧。后续保留独立判键循环，显示端只取最新完整状态。可先预生成常用背景，再尝试 C++ 图元或 PL 行缓存合成。单测时间不能换算成整机帧率。双指有效率、独立新画面率、屏幕刷新率、端到端延迟和十分钟稳定性均待整机实测。
+[display565.py](display565.py) 启动时缓存字形、键面和反馈图块，本次准备耗时 815 ms。在每次绘图前只恢复上轮手掌和手指覆盖的矩形。[hand565.cpp](hand565.cpp) 按深度排序并直接写入普通进程内存。输出数组由下一帧复用，异步交给显示模块前需要独立的缓冲所有权。
+
+[practice.py](practice.py) 在同一线程中按两个时钟分别调度输入和绘制，处理每条模拟观测，过载时跳过过期绘图时隙。60 秒回放使用 16 轮练习，每轮刻意安排 15 帧单指缺失。3,840 条中 3,600 条双指完整。单独统计绘图时隙，3,600 个时隙均消费了更新的输入，跳过 0，超期 0。新输入可能产生相同画面。解码和更新 P95 为 1.252 ms，绘图 P95 为 3.501 ms，从计划绘制时刻至内存画面就绪 P95 为 4.427 ms，最长 13.867 ms。超期定义为用时超过一个 60 Hz 周期。未测相机曝光、视觉并发、视频扫描输出和接触至显示延迟。
 
 ## 板卡与恢复
 
@@ -56,11 +63,41 @@ python -B test_piano.py -v
 
 ## 下一次实物验证
 
-1. A4 纵向按 100% 打印，量 100 mm 标尺和键盘长宽，贴平纸面。标称单键 24×120 mm。用相同机位的双目图获取 A、B、C、D 和 E、F 的 R 眼三维坐标。当前需要人工提供点坐标。四角顺序为左近、右近、右远、左远，E 和 F 仅作独立检查。X 向右、Y 向远、Z 向上。纸移动后重做平面标定。
-2. 按食指红绿蓝、中指蓝红绿，从近到远贴标。分别记录轻触和自然悬空，覆盖不同键位与姿态。每指每种状态至少 10 组三点，在实测中增加不同落指次数。以 build/samples.demo.json 为字段示例，用独立实测数据建立 samples.real.json，来源写 measured。forward_mm 由各指实测末端贴纸至指腹的沿指方向距离估计。示例的 8 mm 偏移、2 mm 键缝余量、80 ms 超时、3 mm 拟合门限与分离门限只供模拟。不能把示例改名后当成实测。
-3. 运行 `python3 -B calibrate.py samples.real.json build/keys.real.json`。刚体拟合检查纸面朝向和独立残差。末端点沿末段方向校正，减去触纸高度中位数，利用轻触 P95 和悬空 P05 间距设置按下和抬起的不同阈值。如果分布分不开，先查固定方式、标记位置和重建误差。软件不采用屏幕投影的 0.42 平移增益判键。
-4. 用 `python3 -B piano.py --replay build/take01.jsonl --calibration build/keys.real.json` 离线检查，之后可在板上将 --replay 和文件名换为 `--live --seconds 30`。在线只接收最近 50 ms 内的同板关节消息。程序会拒绝合成标定。缺测、跳号、横向滑键、持续按住都不会凭空产生新按下事件。超时关闭按键后需先抬起。
-5. 标定和测试分开。建议每键每指至少 10 次单击，另测悬空扫过、按住、相邻交替、同键换指、双指同时落下和遮挡恢复。用同步侧拍或触点记录接触时刻，视频标注手指身份，先固定时钟偏移和事件匹配容差，再按时间一对一匹配。报告命中、误触、漏检、错键、错指、失跟和覆盖时间。纸键若持续无法分离悬空与触纸，或独立测试达不到 95% 目标，优先评估触点或 MIDI 琴键。
+1. A4 纵向 100% 打印，核对 100 mm 标尺和键盘总宽、深度。标称 168×120 mm。平铺固定，保持 A 在画面左下、D 在左上。建议先试 48～52 cm，让两眼都看到全部圆环，确认贴纸尺寸仍适合原检测器。拍一对同帧、无遮挡、未经裁切或缩放的 640×480 原图，按硬件 R、L 分开。相机相对位置或焦距改变后先复核双目标定。
+2. 电脑上用 OpenCV 运行下方 locate.py。四角 A、B、C、D 拟合刚体变换。E、F 用于识别布局和检验残差，不参与刚体拟合。原点为左近角，X 向右、Y 向远、Z 向上。键盘移动后重做定位。只有真实打印、测过实际尺寸和真实双目图才使用 --measured。请把命令中的 168 和 120 换成实测值。
+3. 按近端到远端给食指贴红绿蓝、中指贴蓝红绿。按板卡与恢复一节录制四段单独的静止样本，放在 build/takes 下，分别命名 index_touch.jsonl、index_hover.jsonl、middle_touch.jsonl、middle_hover.jsonl。每指每状态至少 10 个独立源帧。建议多次落指，覆盖不同键位和姿态。--forward 的两个参数为食指、中指末端贴纸沿指方向至指腹的偏移毫米数，需要实测。示例使用 shell 变量。
+4. [calibrate.py](calibrate.py) 以触纸高度中位数为零，检查轻触 P95 和悬空 P05 的间距，据此分别设置按下和抬起阈值。默认键缝余量 2 mm、超时 80 ms、平面残差上限和触悬分离下限各 3 mm，均为初始参数。若分布重叠则先检查佩戴和重建。禁止将模拟数据标为 measured。
+5. 用新录制的 take01 做离线检查。在线试验需视觉进程已在发布。练习程序只读同板最近 50 ms 的消息，拒绝合成标定。原始事件层可在另一指缺失时处理有效指，逐音教学层在双指不全时暂停，重获后要求两指先抬起。两指同时落下不推进单音曲谱。
+
+```sh
+python3 -B locate.py R.png L.png build/sheet.json --width 168 --depth 120 --measured
+python3 -B calibrate.py build/sheet.json build/keys.real.json --takes build/takes --forward "$INDEX_MM" "$MIDDLE_MM"
+python3 -B piano.py --replay build/take01.jsonl --calibration build/keys.real.json
+python3 -B practice.py --live-seconds 30 --calibration build/keys.real.json --save-last build/live.png
+```
+
+### 定位测试条件
+
+[locate.py](locate.py) 在两个原图上做多尺度圆环与十字匹配，复用 SparseGeometry 的 R、L 校正和三角重建。在安装 Poppler、NumPy 和 OpenCV 的电脑上可执行以下命令。
+
+```sh
+pdftoppm -png -r 92 -singlefile output/pdf/PianoMotion-A4.pdf build/sheet
+python check_sheet.py build/sheet.png
+```
+
+程序用已有相机参数投影练习纸并加入模糊和亮度噪声。92 与 184 dpi 下，45、47、49、50、51、54、57、60 cm 各一种姿态均通过。两轮最差检查点残差约 2.40 mm。模拟 38 和 40 cm 时边角出画被拒绝。左右眼互换、纸面倒置和检查点人为偏移也被拒绝。投影与重建使用同一标定，无法据此估计实物精度或真实光照下的识别率。
+
+### 实物真值对照
+
+标定和验收录制分开。建议每键每指至少 10 次单击，另测悬空扫过、按住、相邻交替、同键换指、双指同时落下及遮挡恢复。侧拍视频或触点提供独立时刻，视频标注手指。先固定时钟偏移和匹配容差。用按时间排列的 CSV，列名为 `time_ms,note,finger`。以下 50 ms 为示例，与判键阈值无关。
+
+```sh
+python3 -B evaluate.py build/take01.jsonl build/keys.real.json truth.csv --tolerance-ms 50 --offset-ms 0
+```
+
+[evaluate.py](evaluate.py) 将 offset 加到真值时间，以首条有效消息的 PL 时间为零。按时间单调一对一匹配，先最大化匹配数，再最小化绝对时间差之和，不以音名或指号挑选配对。相同时刻的音按记录顺序，标为 simultaneous，须单独复核。extra、missed 表示误触和漏检。匹配内另报错键、错指、二者皆错。严格精确率和召回率用完全正确次数分别除以实际检出数和真值数。缺少分母记 null。both_fraction 是两指均有效的消息数除以首次至末次间的源帧数，包含帧号跳过的缺口。每份文件只包含一次视觉发布会话。
+
+如果悬空和触纸仍无法分离，或独立测试未达到 95% 目标，再评估触点或 MIDI 琴键。
 
 ## 后续 HDMI 集成
 

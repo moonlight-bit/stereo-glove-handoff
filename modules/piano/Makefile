@@ -1,12 +1,12 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++11 -O2 -Wall -Wextra -pedantic
-build/libpiano.so: core.cpp
+build/libpiano.so: core.cpp hand565.cpp
 	mkdir -p build
-	$(CXX) $(CXXFLAGS) -fPIC -shared $< -o $@
+	$(CXX) $(CXXFLAGS) -fPIC -shared $^ -o $@
 build/refs.jsonl:
 	mkdir -p build
 	node reference.cjs > build/refs.jsonl.tmp
 	mv build/refs.jsonl.tmp build/refs.jsonl
 test: build/libpiano.so build/refs.jsonl
-	python3 -B test_piano.py -v
+	python3 -B -m unittest -v test_piano test_paper test_screen
 .PHONY: test
