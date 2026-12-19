@@ -1,0 +1,52 @@
+# Python
+.venv/
+.menagerie-cache/
+.uv-cache/
+simulation/virtual_hand/.runtime/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Vitis HLS generated state
+**/build/
+**/.Xil/
+**/.run/
+**/*.hlsrun_*
+**/dfx_runtime.txt
+
+# Vivado generated projects and runs
+**/vivado/project/
+**/vivado/output/
+**/vivado/reports/
+.vivado/
+integration/vivado/full_project/
+integration/vivado/full_output/
+integration/vivado/full_reports/
+*.jou
+*.log
+*.str
+*.pb
+*.wdb
+*.wcfg
+
+# Local datasets and simulation results
+**/data/raw/
+simulation/datasets/raw/
+simulation/results/
+simulation/virtual_hand/tmp/
+modules/fusion/reconstruction.txt
+modules/strain/data/*.json
+
+# Editors and operating systems
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store
+
+*.tar
+*.pem
+.env
+*.tmp
+*.key
+
