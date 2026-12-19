@@ -1,0 +1,10 @@
+PASS profile=5 writes=255 AEC/AGC on HTS=1776 VTS=526 ceiling=522 4740=00
+PASS profile=3 writes=255 AEC/AGC on HTS=1800 VTS=556 ceiling=552 4740=00
+PASS profile=13 writes=255 AEC/AGC on HTS=1776 VTS=526 ceiling=522 4740=20
+PASS profile=11 writes=255 AEC/AGC on HTS=1800 VTS=556 ceiling=552 4740=20
+AEC_TEST_DONE
+PASS gated=0 frames=          3 exact pixels=       7680
+PASS gated=1 frames=          3 exact pixels=       7680
+PCLK_TEST_DONE pixels=      15360
+NATIVE60_CONTINUOUS_PCLK_PASS pixels=1228800, 2 full frames, startup row mismatch, skew, backpressure
+NATIVE60_GATED_PCLK_PASS pixels=1228800, 2 full frames, startup row mismatch, skew, backpressure

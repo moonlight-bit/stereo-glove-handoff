@@ -75,7 +75,10 @@ module camera_init #(
     always @* begin
       value=lut[7:0];
       case(lut[23:8])
-       16'h4740:if(profile[3])value=lut[7:0]^8'h20;
+       // The board's BUFG insertion delays capture relative to the IOB
+       // data. Use rising-edge updates for the two 120 MHz modes. Bit 3
+       // retains the opposite polarity for idle-only diagnostic resets.
+       16'h4740:if(profile[3] ^ (mode==5 || mode==3))value=lut[7:0]^8'h20;
        16'h3035:if(mode==1)value=8'h21;
        16'h3036:case(mode)
          2:value=70;3:value=75;4:value=80;5:value=75;

@@ -1,5 +1,15 @@
 `timescale 1ns/1ps
 module tb_native;
+ // Add +define+PCLK120 to model profile 5, keeping the older test usable.
+`ifdef PCLK120
+ localparam realtime LOW_NS=4.167,HIGH_NS=4.166;
+ localparam integer HBLANK=2*1776-1280,VBLANK=2*1776*(526-480);
+ localparam integer PAUSE_CYCLES=35000;
+`else
+ localparam realtime LOW_NS=6,HIGH_NS=6;
+ localparam integer HBLANK=595,VBLANK=487500;
+ localparam integer PAUSE_CYCLES=70000;
+`endif
  reg clk=0,axis=0,p1=0,p2=0,rst=0;
  always #10 clk=~clk;
  always #5 axis=~axis;
@@ -21,7 +31,7 @@ module tb_native;
   begin
    #240;
    // Only B has startup clocks: A drops row zero while its FIFO leaves reset.
-   if(which==1)for(w=0;w<32;w=w+1)begin #6;p2=1;#6;p2=0;end
+   if(which==1)for(w=0;w<32;w=w+1)begin #LOW_NS;p2=1;#HIGH_NS;p2=0;end
    if(which==0)v1=0;else v2=0;
    #240;
    for(frame=0;frame<5;frame=frame+1)begin
@@ -30,18 +40,23 @@ module tb_native;
       value=(which==0?4096:32768)+y*640+(b/2);
       if(which==0)begin h1=1;d1=b%2==0?value[7:0]:value[15:8];end
       else begin h2=1;d2=b%2==0?value[7:0]:value[15:8];end
-      #6;if(which==0)p1=1;else p2=1;
-      #6;if(which==0)p1=0;else p2=0;
+      #LOW_NS;if(which==0)p1=1;else p2=1;
+      #HIGH_NS;if(which==0)p1=0;else p2=0;
      end
      if(which==0)h1=0;else h2=0;
-     // No flush clocks: PCLK is stopped throughout horizontal blanking.
-     repeat(595) begin #6;if(which==0)p1=1;else p2=1; #6;if(which==0)p1=0;else p2=0;end
+     // Clock continues even when HREF is low.
+     repeat(HBLANK) begin #LOW_NS;if(which==0)p1=1;else p2=1; #HIGH_NS;if(which==0)p1=0;else p2=0;end
     end
     if(frame<4)begin
      if(which==0)v1=1;else v2=1;
-     repeat(487500) begin #6;if(which==0)p1=1;else p2=1; #6;if(which==0)p1=0;else p2=0;end
-     if(which==0)v1=0;else v2=0;
+     for(w=0;w<VBLANK;w=w+1)begin
+      if(w==8000)begin if(which==0)v1=0;else v2=0;end
+      #LOW_NS;if(which==0)p1=1;else p2=1;
+      #HIGH_NS;if(which==0)p1=0;else p2=0;
+     end
+`ifndef PCLK120
      #240;
+`endif
     end
    end
   end
@@ -49,7 +64,7 @@ module tb_native;
  always @(posedge axis)begin
   cycles<=cycles+1;ready<=rst && cycles>=pause_until_cycle && cycles%200<190;
   if(started && !paused_once && received>12800)begin
-   paused_once=1;pause_until_cycle=cycles+70000;
+   paused_once=1;pause_until_cycle=cycles+PAUSE_CYCLES;
   end
   if(valid && ready)begin
    if(user)started=1;

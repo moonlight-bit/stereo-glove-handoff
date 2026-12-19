@@ -51,17 +51,21 @@ class JointDetector:
                     degrees={k:v for k,v in angles.items() if v is not None})
 
 
-def merge_angles(strain, path, now):
-    # HAND v2 transports the calibrated 12-bit bend, one channel per finger.
+def blend_angles(strain, angles):
+    """HAND v2 preview scale. The IMU and unobserved fingers stay independent."""
     values = list(strain)
+    for i,name in enumerate(('index','middle'),1):
+        angle = angles.get(name)
+        if type(angle) in (int,float) and 0 <= angle <= 180:
+            values[i] = round(4095*min(1,angle/110.0))
+    return tuple(values)
+
+
+def merge_angles(strain, path, now):
     try:
         doc = json.loads(path.read_text())
         if not 0 <= now-doc['monotonic'] <= .05:
             return strain
-        for i,name in enumerate(('index','middle'),1):
-            angle = doc['degrees'].get(name)
-            if type(angle) in (int,float) and 0 <= angle <= 180:
-                values[i] = round(4095*min(1,angle/110.0))
+        return blend_angles(strain, doc['degrees'])
     except (OSError,KeyError,ValueError,TypeError,AttributeError):
         return strain
-    return tuple(values)

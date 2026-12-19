@@ -1,5 +1,7 @@
 # 手指关节角度接入
 
+每眼 640×480 的高速版本见 [自动曝光双指动捕](VGA60_PCLK.md)和[早期固定曝光版](VGA60.md)。下文命令仅用于每眼 640×720 的旧版。
+
 板卡测试使用 handoff/overlay 像素配对版，按 handoff/START.md 核对 DDR、位流和相机初始化。相机仅允许一个读取进程。停止网页采集后，在仓库根目录运行。
 
 ~~~sh
@@ -14,7 +16,7 @@ python3 integration/software/ps/board_stream.py --joint-json /dev/shm/joints.jso
 
 /dev/shm/joints.json 保留原始 degrees 和源序号。HAND v2 沿用单指单通道，将 0 到 110 度暂映射为 0 到 4095，沿用发送器平滑。未做佩戴零位标定。缺测或超过板端读取起点 50 ms 时回退该指的应变通道。预览模式没有真实的食指应变，回退值为零。视觉不替代 IMU。双指 valid_hz 包含单指部分有效帧，不能作双指完整有效率。
 
-PC 上 python -m unittest discover -s integration/tests 验证单指两段 144 帧、UDP 编解码及过期回退。区域路径 92 帧，补检 110 帧。无角度真值。当前每眼 640×720 的源频率约 30 Hz，不能达成 60 Hz。VGA60 切换需重新标定、适配硬件驱动与坐标上下界。
+PC 上 python -m unittest discover -s integration/tests 验证单指两段 144 帧、UDP 编解码及过期回退。区域路径 92 帧，补检 110 帧。无角度真值。每眼 640×720 的源频率约 30 Hz，不能达成 60 Hz。
 
 ## 本次 ACZ7015 实测
 

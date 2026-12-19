@@ -1,0 +1,13 @@
+{
+  "files": {
+    "bench.py": "d10be21852a1db60245ca1aed49e4839bbb58397f076f8e6de378dbdd2363b5b",
+    "cold.py": "c2270d2ee21cd37ad8bc486578df3fc00f2a55eb7b783c092155d854fba95e09",
+    "marker_transport.py": "08b114e6a040c34eefa1fcfabd13887f07eebbd675835e749caa1ad1ab72424d",
+    "pl_stereo_native60.bit": "cf5a4f8effc6228bcf6727b76caa956697e8cbd53e6cfcb472bfce7f0d8d7ede",
+    "pl_stereo_native60.hwh": "54aa9e0c609d72555cdd571969d6056cf1f1878de65b602f1ed68868670611df",
+    "profiles.py": "9043bd573bf1108137c81f03f4e31fca94d04b5fecb0a022c81403cd7bec7282",
+    "run_direct_board.py": "932807050223238d9c4d4a322ef3150dc7b8fcbb870add4af1fad5e52dae41a6",
+    "run_markers_board.py": "c8478177edab71ca34096166de81c9893a9cfecc67c33d07ea3c5559a49fa03c",
+    "start_capture.py": "6ff6c8d7d56ec3a201900b5d31af27dd1883a298a0a5e260fe742305df7ef456"
+  }
+}

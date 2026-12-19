@@ -1,0 +1,495 @@
+{
+  "source": "ACZ7015 OV5640 R,L VGA profile 5, AEC, AGC, PL R + PL L, PS sparse geometry",
+  "bit_sha256": "fb41121ab7c8ce2e6381530adef894d59e2fb7cebf81660d34bd15013be42ff9",
+  "calibration_and_thresholds": {
+    "stereo_vga5.npz": "d89b2e03820b6d3d881fb369ecdbd18fd20df0a1350b85fbe3a89ac5961f84f5",
+    "stereo_vga5.json": "58df098781d75ce36467c8dca86eeea87496ba3932096659c8268e6b2247176f",
+    "glove_pclk5.json": "69b193841303555dbd620dfbceee95459ef709e4566aa8eba5093b1bf444fb86"
+  },
+  "units": "timestamps and angles in the CSV are relative seconds (PC), microseconds (PL) and unsigned degrees, respectively",
+  "windows": "2 s preparation followed by 6 s still and 10 s motion; complete means both angles from one new source frame. No interpolation.",
+  "sessions": {
+    "a": {
+      "settings": {
+        "trace_step": 8,
+        "rim_colors": [
+          "green"
+        ]
+      },
+      "entire_session_including_no_hand": {
+        "board": {
+          "frames": 6700,
+          "mode": "dual",
+          "elapsed_s": 104.7799,
+          "unique_hz": 63.944,
+          "gaps": 21,
+          "duplicates": 0,
+          "first": 65983,
+          "last": 72703,
+          "status": {
+            "missing_0_red": 5053,
+            "missing_0_green": 231,
+            "waiting": 207,
+            "missing_0_blue": 2,
+            "both": 1186,
+            "partial": 21
+          },
+          "complete": 1186,
+          "complete_hz": 11.319,
+          "finger_hz": {
+            "index": 11.319,
+            "middle": 11.519
+          },
+          "ms_p50_p95_p99": {
+            "arm_and_PL": [
+              7.942,
+              8.447,
+              8.505
+            ],
+            "match": [
+              0.29,
+              3.884,
+              4.096
+            ],
+            "publish": [
+              0.874,
+              1.708,
+              3.304
+            ],
+            "lease_to_output": [
+              9.113,
+              14.026,
+              15.504
+            ]
+          }
+        },
+        "pc": {
+          "mode": "dual",
+          "elapsed_s": 104.75513309999951,
+          "packets": 6700,
+          "invalid": 0,
+          "arrival_hz": 63.94913358188489,
+          "seq_missing": 0,
+          "seq_duplicates": 0,
+          "seq_late": 0,
+          "source_missing": 21,
+          "source_duplicates": 0,
+          "source_late": 0,
+          "fresh": 6700,
+          "fresh_hz": 63.94913358188489,
+          "complete": 1186,
+          "complete_hz": 11.321640905824076,
+          "complete_max_gap_ms": 59677.622499999416,
+          "per_finger": {
+            "index": {
+              "valid": 1186,
+              "valid_hz": 11.321640905824076,
+              "max_gap_ms": 59677.622499999416,
+              "mean_deg": 11.066578154969452,
+              "std_deg": 11.45744526146465
+            },
+            "middle": {
+              "valid": 1207,
+              "valid_hz": 11.522108409215564,
+              "max_gap_ms": 59677.622499999416,
+              "mean_deg": 16.851821594079023,
+              "std_deg": 14.640075129567599
+            }
+          }
+        },
+        "hand_v2": {
+          "count": 6700,
+          "hz": 63.9477706912238
+        }
+      },
+      "timed": {
+        "still": {
+          "seconds": 6.0,
+          "packets": 369,
+          "arrival_hz": 61.5,
+          "fresh": 369,
+          "fresh_hz": 61.5,
+          "complete": 369,
+          "complete_hz": 61.5,
+          "complete_max_gap_ms": 31.127500005823094,
+          "raw": {
+            "index": {
+              "valid": 369,
+              "valid_hz": 61.5,
+              "max_gap_ms": 31.127500005823094,
+              "mean_deg": 3.835829350642585,
+              "std_deg": 2.244212236250511
+            },
+            "middle": {
+              "valid": 369,
+              "valid_hz": 61.5,
+              "max_gap_ms": 31.127500005823094,
+              "mean_deg": 6.205715168485755,
+              "std_deg": 1.4022405324449316
+            }
+          },
+          "filtered": {
+            "index": {
+              "valid": 369,
+              "valid_hz": 61.5,
+              "max_gap_ms": 31.127500005823094,
+              "mean_deg": 3.616756678321681,
+              "std_deg": 1.13681136638255
+            },
+            "middle": {
+              "valid": 369,
+              "valid_hz": 61.5,
+              "max_gap_ms": 31.127500005823094,
+              "mean_deg": 5.913346583235012,
+              "std_deg": 0.7281466903678688
+            }
+          }
+        },
+        "motion": {
+          "seconds": 10.0,
+          "packets": 641,
+          "arrival_hz": 64.1,
+          "fresh": 641,
+          "fresh_hz": 64.1,
+          "complete": 621,
+          "complete_hz": 62.1,
+          "complete_max_gap_ms": 326.4818000025116,
+          "raw": {
+            "index": {
+              "valid": 621,
+              "valid_hz": 62.1,
+              "max_gap_ms": 326.4818000025116,
+              "mean_deg": 17.532235755658718,
+              "std_deg": 12.5404412829127
+            },
+            "middle": {
+              "valid": 641,
+              "valid_hz": 64.1,
+              "max_gap_ms": 17.79499999975087,
+              "mean_deg": 25.835406979968184,
+              "std_deg": 15.120279984064668
+            }
+          },
+          "filtered": {
+            "index": {
+              "valid": 621,
+              "valid_hz": 62.1,
+              "max_gap_ms": 326.4818000025116,
+              "mean_deg": 17.401665227206106,
+              "std_deg": 12.292702601619554
+            },
+            "middle": {
+              "valid": 641,
+              "valid_hz": 64.1,
+              "max_gap_ms": 17.79499999975087,
+              "mean_deg": 25.778990137378354,
+              "std_deg": 14.96769693951892
+            }
+          }
+        },
+        "total": {
+          "seconds": 16.0,
+          "packets": 1010,
+          "arrival_hz": 63.125,
+          "fresh": 1010,
+          "fresh_hz": 63.125,
+          "complete": 990,
+          "complete_hz": 61.875,
+          "complete_max_gap_ms": 326.4818000025116,
+          "raw": {
+            "index": {
+              "valid": 990,
+              "valid_hz": 61.875,
+              "max_gap_ms": 326.4818000025116,
+              "mean_deg": 12.427211550152704,
+              "std_deg": 12.015949114313587
+            },
+            "middle": {
+              "valid": 1010,
+              "valid_hz": 63.125,
+              "max_gap_ms": 31.127500005823094,
+              "mean_deg": 18.663767100327536,
+              "std_deg": 15.334905600198145
+            }
+          },
+          "filtered": {
+            "index": {
+              "valid": 990,
+              "valid_hz": 61.875,
+              "max_gap_ms": 326.4818000025116,
+              "mean_deg": 12.263653858985535,
+              "std_deg": 11.819351303273102
+            },
+            "middle": {
+              "valid": 1010,
+              "valid_hz": 63.125,
+              "max_gap_ms": 31.127500005823094,
+              "mean_deg": 18.521146106211113,
+              "std_deg": 15.29319465803689
+            }
+          }
+        }
+      },
+      "timed_source_skips": 16,
+      "timed_status": {
+        "both": 990,
+        "partial": 20
+      },
+      "timed_missing_index_seq": [
+        4595,
+        4596,
+        4597,
+        4598,
+        4599,
+        4600,
+        4601,
+        4602,
+        4603,
+        4604,
+        4605,
+        4606,
+        4607,
+        4608,
+        4609,
+        4610,
+        4611,
+        4612,
+        4613,
+        4614
+      ]
+    },
+    "b": {
+      "settings": {
+        "trace_step": 0,
+        "rim_colors": [
+          "green",
+          "blue"
+        ]
+      },
+      "entire_session_including_no_hand": {
+        "board": {
+          "frames": 8200,
+          "mode": "dual",
+          "elapsed_s": 127.8397,
+          "unique_hz": 64.143,
+          "gaps": 0,
+          "duplicates": 0,
+          "first": 93904,
+          "last": 102103,
+          "status": {
+            "missing_0_red": 6924,
+            "missing_0_green": 21,
+            "waiting": 14,
+            "both": 1236,
+            "partial": 5
+          },
+          "complete": 1236,
+          "complete_hz": 9.668,
+          "finger_hz": {
+            "index": 9.684,
+            "middle": 9.692
+          },
+          "ms_p50_p95_p99": {
+            "arm_and_PL": [
+              7.917,
+              8.323,
+              8.479
+            ],
+            "match": [
+              0.316,
+              3.925,
+              4.041
+            ],
+            "publish": [
+              0.712,
+              1.479,
+              1.528
+            ],
+            "lease_to_output": [
+              8.937,
+              13.732,
+              13.886
+            ]
+          }
+        },
+        "pc": {
+          "mode": "dual",
+          "elapsed_s": 127.81116330000077,
+          "packets": 8200,
+          "invalid": 0,
+          "arrival_hz": 64.14932614888383,
+          "seq_missing": 0,
+          "seq_duplicates": 0,
+          "seq_late": 0,
+          "source_missing": 0,
+          "source_duplicates": 0,
+          "source_late": 0,
+          "fresh": 8200,
+          "fresh_hz": 64.14932614888383,
+          "complete": 1236,
+          "complete_hz": 9.670516784976266,
+          "complete_max_gap_ms": 70798.4026999984,
+          "per_finger": {
+            "index": {
+              "valid": 1238,
+              "valid_hz": 9.686164870388849,
+              "max_gap_ms": 70768.36560000083,
+              "mean_deg": 10.531164618607257,
+              "std_deg": 11.018050481747004
+            },
+            "middle": {
+              "valid": 1239,
+              "valid_hz": 9.69398891309514,
+              "max_gap_ms": 70798.4026999984,
+              "mean_deg": 16.309009949738584,
+              "std_deg": 13.883368923437187
+            }
+          }
+        },
+        "hand_v2": {
+          "count": 8200,
+          "hz": 64.1493294614703
+        }
+      },
+      "timed": {
+        "still": {
+          "seconds": 6.0,
+          "packets": 385,
+          "arrival_hz": 64.16666666666667,
+          "fresh": 385,
+          "fresh_hz": 64.16666666666667,
+          "complete": 385,
+          "complete_hz": 64.16666666666667,
+          "complete_max_gap_ms": 17.544800000905525,
+          "raw": {
+            "index": {
+              "valid": 385,
+              "valid_hz": 64.16666666666667,
+              "max_gap_ms": 17.544800000905525,
+              "mean_deg": 4.028252835868398,
+              "std_deg": 2.3559282955290644
+            },
+            "middle": {
+              "valid": 385,
+              "valid_hz": 64.16666666666667,
+              "max_gap_ms": 17.544800000905525,
+              "mean_deg": 7.130512172777215,
+              "std_deg": 1.1272660724184038
+            }
+          },
+          "filtered": {
+            "index": {
+              "valid": 385,
+              "valid_hz": 64.16666666666667,
+              "max_gap_ms": 17.544800000905525,
+              "mean_deg": 3.3932829239774582,
+              "std_deg": 1.419310709583249
+            },
+            "middle": {
+              "valid": 385,
+              "valid_hz": 64.16666666666667,
+              "max_gap_ms": 17.544800000905525,
+              "mean_deg": 6.825462082239933,
+              "std_deg": 0.5350200001366787
+            }
+          }
+        },
+        "motion": {
+          "seconds": 10.0,
+          "packets": 641,
+          "arrival_hz": 64.1,
+          "fresh": 641,
+          "fresh_hz": 64.1,
+          "complete": 638,
+          "complete_hz": 63.8,
+          "complete_max_gap_ms": 31.264099998224992,
+          "raw": {
+            "index": {
+              "valid": 638,
+              "valid_hz": 63.8,
+              "max_gap_ms": 31.264099998224992,
+              "mean_deg": 15.835251112253271,
+              "std_deg": 12.844707148969292
+            },
+            "middle": {
+              "valid": 641,
+              "valid_hz": 64.1,
+              "max_gap_ms": 18.254499998874962,
+              "mean_deg": 24.17377356017763,
+              "std_deg": 15.52178529295671
+            }
+          },
+          "filtered": {
+            "index": {
+              "valid": 638,
+              "valid_hz": 63.8,
+              "max_gap_ms": 31.264099998224992,
+              "mean_deg": 15.584580312271376,
+              "std_deg": 12.737388993927299
+            },
+            "middle": {
+              "valid": 641,
+              "valid_hz": 64.1,
+              "max_gap_ms": 18.254499998874962,
+              "mean_deg": 24.036624595969144,
+              "std_deg": 15.480334336489104
+            }
+          }
+        },
+        "total": {
+          "seconds": 16.0,
+          "packets": 1026,
+          "arrival_hz": 64.125,
+          "fresh": 1026,
+          "fresh_hz": 64.125,
+          "complete": 1023,
+          "complete_hz": 63.9375,
+          "complete_max_gap_ms": 31.264099998224992,
+          "raw": {
+            "index": {
+              "valid": 1023,
+              "valid_hz": 63.9375,
+              "max_gap_ms": 31.264099998224992,
+              "mean_deg": 11.39175713726971,
+              "std_deg": 11.734707241734878
+            },
+            "middle": {
+              "valid": 1026,
+              "valid_hz": 64.125,
+              "max_gap_ms": 18.254499998874962,
+              "mean_deg": 17.77839769843381,
+              "std_deg": 14.801824027947443
+            }
+          },
+          "filtered": {
+            "index": {
+              "valid": 1023,
+              "valid_hz": 63.9375,
+              "max_gap_ms": 31.264099998224992,
+              "mean_deg": 10.99645763925754,
+              "std_deg": 11.697223174328105
+            },
+            "middle": {
+              "valid": 1026,
+              "valid_hz": 64.125,
+              "max_gap_ms": 18.254499998874962,
+              "mean_deg": 17.578244900271557,
+              "std_deg": 14.807769712471993
+            }
+          }
+        }
+      },
+      "timed_source_skips": 0,
+      "timed_status": {
+        "both": 1023,
+        "partial": 3
+      },
+      "timed_missing_index_seq": [
+        3156,
+        3194,
+        3453
+      ]
+    }
+  },
+  "timed_csv_sha256": "8c8c557795f0393937e0e37e755538f509b2808576509be1968284e022f16d2a"
+}

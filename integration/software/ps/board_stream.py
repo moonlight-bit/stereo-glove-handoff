@@ -24,9 +24,9 @@ DEFAULT_CALIBRATION = ROOT / "modules" / "strain" / "data" / "finger_calibration
 
 def packet(sequence, timestamp_us, quaternion, bend, position,
            acceleration=(0.0, 0.0, 0.0), angular_velocity=(0.0, 0.0, 0.0),
-           reset=False, camera_valid=False):
+           reset=False, camera_valid=False, imu_valid=True):
     return HAND.pack(MAGIC, 2, 1, sequence, timestamp_us & 0xffffffff,
-                     int(reset), int(camera_valid), 1, 0,
+                     int(reset), int(camera_valid), int(imu_valid), 0,
                      position[0], position[1], position[2],
                      quaternion[0], quaternion[1], quaternion[2], quaternion[3],
                      acceleration[0], acceleration[1], acceleration[2],

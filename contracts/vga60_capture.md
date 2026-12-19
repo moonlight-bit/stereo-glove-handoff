@@ -1,6 +1,6 @@
 # VGA60 采集寄存器 v1
 
-ACZ7015 专用采集板测版，控制基址 0x43c60000。能力号 0x630b 也用于部分早期原型，先校验 [board/verified.json](../modules/vision/vivado/vga60/board/verified.json) 中的实测位流。HAND v2 数据包保持不变。
+ACZ7015 专用采集板测版，控制基址 0x43c60000。能力号 0x630b 也用于部分早期原型，校验时要区分[当前 PCLK 自动曝光版](../modules/vision/vivado/vga60/pclk/verified.json)和[早期固定曝光版](../modules/vision/vivado/vga60/board/verified.json)。HAND v2 字节布局保持不变。关节数据与缺测约定见[双指角度协议](vga60_joints.md)。
 
 |偏移|类型|含义|
 |---|---|---|

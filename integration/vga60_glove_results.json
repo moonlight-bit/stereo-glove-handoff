@@ -1,0 +1,897 @@
+{
+  "description": "Measured on ACZ7015 profile 5 with an RGB / BRG glove. Two seconds after the first 9 double hits in the last 16 frames, PC time. Still and motion are prompts, not labelled ground truth. All sessions before ARM NEON. Last five seconds are post-hoc, not an acceptance window.",
+  "profile": 5,
+  "calibration_sha256": "d89b2e03820b6d3d881fb369ecdbd18fd20df0a1350b85fbe3a89ac5961f84f5",
+  "initial_sparse": {
+    "entire_session_including_no_hand": {
+      "board": {
+        "frames": 4900,
+        "mode": "dual",
+        "elapsed_s": 76.7645,
+        "unique_hz": 63.832,
+        "gaps": 24,
+        "duplicates": 0,
+        "first": 147922,
+        "last": 152845,
+        "status": {
+          "missing_0_red": 3376,
+          "missing_0_green": 177,
+          "missing_1_red": 24,
+          "waiting": 655,
+          "both": 225,
+          "partial": 306,
+          "missing_1_green": 134,
+          "missing_1_blue": 2,
+          "missing_0_blue": 1
+        },
+        "complete": 225,
+        "complete_hz": 2.931,
+        "finger_hz": {
+          "index": 3.817,
+          "middle": 6.031
+        },
+        "ms_p50_p95_p99": {
+          "arm_and_PL": [
+            4.528,
+            9.673,
+            10.035
+          ],
+          "match": [
+            0.235,
+            3.365,
+            3.788
+          ],
+          "publish": [
+            0.89,
+            1.389,
+            1.69
+          ],
+          "lease_to_output": [
+            5.67,
+            14.212,
+            15.344
+          ]
+        }
+      },
+      "pc": {
+        "mode": "dual",
+        "elapsed_s": 76.74209260000134,
+        "packets": 4900,
+        "invalid": 0,
+        "arrival_hz": 63.8371959119592,
+        "seq_missing": 0,
+        "seq_duplicates": 0,
+        "seq_late": 0,
+        "source_missing": 24,
+        "source_duplicates": 0,
+        "source_late": 0,
+        "fresh": 4900,
+        "fresh_hz": 63.8371959119592,
+        "complete": 225,
+        "complete_hz": 2.9318981588468707,
+        "complete_max_gap_ms": 33067.97990000268,
+        "per_finger": {
+          "index": {
+            "valid": 293,
+            "valid_hz": 3.817982935742814,
+            "max_gap_ms": 32929.84120000256,
+            "mean_deg": 9.64251232969673,
+            "std_deg": 8.821293125011312
+          },
+          "middle": {
+            "valid": 463,
+            "valid_hz": 6.033194877982671,
+            "max_gap_ms": 33067.97990000268,
+            "mean_deg": 15.960498452884753,
+            "std_deg": 9.770429543354206
+          }
+        }
+      },
+      "hand_v2": {
+        "count": 4900,
+        "hz": 63.83722693963255
+      }
+    },
+    "still": {
+      "seconds": 6.0,
+      "packets": 374,
+      "arrival_hz": 62.333333333333336,
+      "fresh": 374,
+      "fresh_hz": 62.333333333333336,
+      "complete": 136,
+      "complete_hz": 22.666666666666668,
+      "complete_max_gap_ms": 390.0054999976419,
+      "raw": {
+        "index": {
+          "valid": 143,
+          "valid_hz": 23.833333333333332,
+          "max_gap_ms": 390.0054999976419,
+          "mean_deg": 8.668556245141167,
+          "std_deg": 5.476735901466387
+        },
+        "middle": {
+          "valid": 330,
+          "valid_hz": 55.0,
+          "max_gap_ms": 78.64920000065467,
+          "mean_deg": 13.654608871896798,
+          "std_deg": 5.759264686180392
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 143,
+          "valid_hz": 23.833333333333332,
+          "max_gap_ms": 390.0054999976419,
+          "mean_deg": 6.969347541168745,
+          "std_deg": 3.960206128363701
+        },
+        "middle": {
+          "valid": 330,
+          "valid_hz": 55.0,
+          "max_gap_ms": 78.64920000065467,
+          "mean_deg": 13.432333487393903,
+          "std_deg": 3.7843726677251524
+        }
+      },
+      "status": {
+        "both": 136,
+        "partial": 201,
+        "waiting": 15,
+        "missing_1_green": 18,
+        "missing_1_red": 4
+      },
+      "start_seq": 1665,
+      "last_seq": 2038,
+      "source_missing": 11
+    },
+    "movement": {
+      "seconds": 10.0,
+      "packets": 638,
+      "arrival_hz": 63.8,
+      "fresh": 638,
+      "fresh_hz": 63.8,
+      "complete": 29,
+      "complete_hz": 2.9,
+      "complete_max_gap_ms": 3457.6588999989326,
+      "raw": {
+        "index": {
+          "valid": 72,
+          "valid_hz": 7.2,
+          "max_gap_ms": 3351.1943999983487,
+          "mean_deg": 9.802858552600402,
+          "std_deg": 6.593708949304133
+        },
+        "middle": {
+          "valid": 58,
+          "valid_hz": 5.8,
+          "max_gap_ms": 3457.6588999989326,
+          "mean_deg": 16.953249090351047,
+          "std_deg": 7.577441641444122
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 72,
+          "valid_hz": 7.2,
+          "max_gap_ms": 3351.1943999983487,
+          "mean_deg": 8.29575115294104,
+          "std_deg": 4.886828690788806
+        },
+        "middle": {
+          "valid": 58,
+          "valid_hz": 5.8,
+          "max_gap_ms": 3457.6588999989326,
+          "mean_deg": 16.70789716716425,
+          "std_deg": 7.032819884383291
+        }
+      },
+      "status": {
+        "both": 29,
+        "partial": 72,
+        "missing_1_green": 70,
+        "waiting": 456,
+        "missing_1_red": 10,
+        "missing_0_green": 1
+      },
+      "start_seq": 2039,
+      "last_seq": 2676,
+      "source_missing": 4
+    },
+    "total": {
+      "seconds": 16.0,
+      "packets": 1012,
+      "arrival_hz": 63.25,
+      "fresh": 1012,
+      "fresh_hz": 63.25,
+      "complete": 165,
+      "complete_hz": 10.3125,
+      "complete_max_gap_ms": 3457.6588999989326,
+      "raw": {
+        "index": {
+          "valid": 215,
+          "valid_hz": 13.4375,
+          "max_gap_ms": 3351.1943999983487,
+          "mean_deg": 9.04841562252287,
+          "std_deg": 5.898833932806986
+        },
+        "middle": {
+          "valid": 388,
+          "valid_hz": 24.25,
+          "max_gap_ms": 3457.6588999989326,
+          "mean_deg": 14.147704574655425,
+          "std_deg": 6.1787787031855315
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 215,
+          "valid_hz": 13.4375,
+          "max_gap_ms": 3351.1943999983487,
+          "mean_deg": 7.413538518134356,
+          "std_deg": 4.338252416156219
+        },
+        "middle": {
+          "valid": 388,
+          "valid_hz": 24.25,
+          "max_gap_ms": 3457.6588999989326,
+          "mean_deg": 13.921979604472977,
+          "std_deg": 4.575842997050159
+        }
+      },
+      "status": {
+        "both": 165,
+        "partial": 273,
+        "waiting": 471,
+        "missing_1_green": 88,
+        "missing_1_red": 14,
+        "missing_0_green": 1
+      },
+      "start_seq": 1665,
+      "last_seq": 2676,
+      "source_missing": 15
+    },
+    "last_5s_posthoc": {
+      "seconds": 5.0,
+      "packets": 319,
+      "arrival_hz": 63.8,
+      "fresh": 319,
+      "fresh_hz": 63.8,
+      "complete": 6,
+      "complete_hz": 1.2,
+      "complete_max_gap_ms": 3457.6588999989326,
+      "raw": {
+        "index": {
+          "valid": 10,
+          "valid_hz": 2.0,
+          "max_gap_ms": 3351.1943999983487,
+          "mean_deg": 13.534316007246913,
+          "std_deg": 6.977392381883332
+        },
+        "middle": {
+          "valid": 9,
+          "valid_hz": 1.8,
+          "max_gap_ms": 3457.6588999989326,
+          "mean_deg": 26.726957923952707,
+          "std_deg": 3.025657617933611
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 10,
+          "valid_hz": 2.0,
+          "max_gap_ms": 3351.1943999983487,
+          "mean_deg": 9.2928849698847,
+          "std_deg": 5.082821287873966
+        },
+        "middle": {
+          "valid": 9,
+          "valid_hz": 1.8,
+          "max_gap_ms": 3457.6588999989326,
+          "mean_deg": 27.533995767631243,
+          "std_deg": 0.6850591591998536
+        }
+      },
+      "status": {
+        "waiting": 276,
+        "missing_1_green": 29,
+        "both": 6,
+        "partial": 7,
+        "missing_0_green": 1
+      },
+      "start_seq": 2358,
+      "last_seq": 2676,
+      "source_missing": 2
+    }
+  },
+  "sampled_trace_every_8": {
+    "entire_session_including_no_hand": {
+      "board": {
+        "frames": 6000,
+        "mode": "dual",
+        "elapsed_s": 94.3756,
+        "unique_hz": 63.576,
+        "gaps": 54,
+        "duplicates": 0,
+        "first": 163232,
+        "last": 169285,
+        "status": {
+          "missing_0_green": 2075,
+          "missing_0_red": 2580,
+          "missing_0_blue": 11,
+          "missing_1_red": 14,
+          "missing_1_green": 85,
+          "missing_1_blue": 1,
+          "waiting": 456,
+          "both": 411,
+          "partial": 367
+        },
+        "complete": 411,
+        "complete_hz": 4.355,
+        "finger_hz": {
+          "index": 7.618,
+          "middle": 4.98
+        },
+        "ms_p50_p95_p99": {
+          "arm_and_PL": [
+            4.728,
+            9.756,
+            10.87
+          ],
+          "match": [
+            0.373,
+            3.458,
+            3.768
+          ],
+          "publish": [
+            0.9,
+            1.683,
+            2.843
+          ],
+          "lease_to_output": [
+            6.039,
+            14.082,
+            15.989
+          ]
+        }
+      },
+      "pc": {
+        "mode": "dual",
+        "elapsed_s": 94.35788900000261,
+        "packets": 6000,
+        "invalid": 0,
+        "arrival_hz": 63.57708998767272,
+        "seq_missing": 0,
+        "seq_duplicates": 0,
+        "seq_late": 0,
+        "source_missing": 54,
+        "source_duplicates": 0,
+        "source_late": 0,
+        "fresh": 6000,
+        "fresh_hz": 63.57708998767272,
+        "complete": 411,
+        "complete_hz": 4.355756623592847,
+        "complete_max_gap_ms": 66320.37080000009,
+        "per_finger": {
+          "index": {
+            "valid": 719,
+            "valid_hz": 7.619924604290162,
+            "max_gap_ms": 66246.82320000284,
+            "mean_deg": 12.69850042128388,
+            "std_deg": 8.360713059832552
+          },
+          "middle": {
+            "valid": 470,
+            "valid_hz": 4.981035554960189,
+            "max_gap_ms": 66320.37080000009,
+            "mean_deg": 13.405252014786905,
+            "std_deg": 8.091460547286813
+          }
+        }
+      },
+      "hand_v2": {
+        "count": 6000,
+        "hz": 63.577152784654714
+      }
+    },
+    "still": {
+      "seconds": 6.0,
+      "packets": 362,
+      "arrival_hz": 60.333333333333336,
+      "fresh": 362,
+      "fresh_hz": 60.333333333333336,
+      "complete": 23,
+      "complete_hz": 3.8333333333333335,
+      "complete_max_gap_ms": 3336.2305000009655,
+      "raw": {
+        "index": {
+          "valid": 25,
+          "valid_hz": 4.166666666666667,
+          "max_gap_ms": 3336.2305000009655,
+          "mean_deg": 7.638482281824867,
+          "std_deg": 5.382357026471151
+        },
+        "middle": {
+          "valid": 63,
+          "valid_hz": 10.5,
+          "max_gap_ms": 3025.3827999986243,
+          "mean_deg": 13.763502245310638,
+          "std_deg": 6.9751738765914935
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 25,
+          "valid_hz": 4.166666666666667,
+          "max_gap_ms": 3336.2305000009655,
+          "mean_deg": 5.605398555493534,
+          "std_deg": 4.246577715603095
+        },
+        "middle": {
+          "valid": 63,
+          "valid_hz": 10.5,
+          "max_gap_ms": 3025.3827999986243,
+          "mean_deg": 13.739102677762817,
+          "std_deg": 5.226069287217971
+        }
+      },
+      "status": {
+        "both": 23,
+        "waiting": 241,
+        "partial": 42,
+        "missing_1_green": 56
+      },
+      "start_seq": 583,
+      "last_seq": 944,
+      "source_missing": 22
+    },
+    "movement": {
+      "seconds": 10.0,
+      "packets": 634,
+      "arrival_hz": 63.4,
+      "fresh": 634,
+      "fresh_hz": 63.4,
+      "complete": 259,
+      "complete_hz": 25.9,
+      "complete_max_gap_ms": 1557.6814000014565,
+      "raw": {
+        "index": {
+          "valid": 531,
+          "valid_hz": 53.1,
+          "max_gap_ms": 1248.0830999993486,
+          "mean_deg": 13.132326855916563,
+          "std_deg": 8.653476642287437
+        },
+        "middle": {
+          "valid": 261,
+          "valid_hz": 26.1,
+          "max_gap_ms": 1557.6814000014565,
+          "mean_deg": 14.160665731292156,
+          "std_deg": 9.437852478057426
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 531,
+          "valid_hz": 53.1,
+          "max_gap_ms": 1248.0830999993486,
+          "mean_deg": 9.823727195886683,
+          "std_deg": 6.413456408787747
+        },
+        "middle": {
+          "valid": 261,
+          "valid_hz": 26.1,
+          "max_gap_ms": 1557.6814000014565,
+          "mean_deg": 12.110727684729325,
+          "std_deg": 8.537802154533793
+        }
+      },
+      "status": {
+        "partial": 274,
+        "both": 259,
+        "waiting": 73,
+        "missing_1_green": 28
+      },
+      "start_seq": 945,
+      "last_seq": 1578,
+      "source_missing": 8
+    },
+    "total": {
+      "seconds": 16.0,
+      "packets": 996,
+      "arrival_hz": 62.25,
+      "fresh": 996,
+      "fresh_hz": 62.25,
+      "complete": 282,
+      "complete_hz": 17.625,
+      "complete_max_gap_ms": 3336.2305000009655,
+      "raw": {
+        "index": {
+          "valid": 556,
+          "valid_hz": 34.75,
+          "max_gap_ms": 3336.2305000009655,
+          "mean_deg": 12.885301470390848,
+          "std_deg": 8.608967823529703
+        },
+        "middle": {
+          "valid": 324,
+          "valid_hz": 20.25,
+          "max_gap_ms": 3025.3827999986243,
+          "mean_deg": 14.083439497906877,
+          "std_deg": 9.013230319542336
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 556,
+          "valid_hz": 34.75,
+          "max_gap_ms": 3336.2305000009655,
+          "mean_deg": 9.634054145509287,
+          "std_deg": 6.3920205228733655
+        },
+        "middle": {
+          "valid": 324,
+          "valid_hz": 20.25,
+          "max_gap_ms": 3025.3827999986243,
+          "mean_deg": 12.427356155596943,
+          "std_deg": 8.027838043108643
+        }
+      },
+      "status": {
+        "both": 282,
+        "waiting": 314,
+        "partial": 316,
+        "missing_1_green": 84
+      },
+      "start_seq": 583,
+      "last_seq": 1578,
+      "source_missing": 30
+    },
+    "last_5s_posthoc": {
+      "seconds": 5.0,
+      "packets": 316,
+      "arrival_hz": 63.2,
+      "fresh": 316,
+      "fresh_hz": 63.2,
+      "complete": 194,
+      "complete_hz": 38.8,
+      "complete_max_gap_ms": 326.01209999847924,
+      "raw": {
+        "index": {
+          "valid": 305,
+          "valid_hz": 61.0,
+          "max_gap_ms": 151.97420000185957,
+          "mean_deg": 11.522977592267958,
+          "std_deg": 7.53131915105614
+        },
+        "middle": {
+          "valid": 196,
+          "valid_hz": 39.2,
+          "max_gap_ms": 326.01209999847924,
+          "mean_deg": 11.199052888417636,
+          "std_deg": 5.561009251171372
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 305,
+          "valid_hz": 61.0,
+          "max_gap_ms": 151.97420000185957,
+          "mean_deg": 7.8631734717266175,
+          "std_deg": 4.397022017012182
+        },
+        "middle": {
+          "valid": 196,
+          "valid_hz": 39.2,
+          "max_gap_ms": 326.01209999847924,
+          "mean_deg": 9.026813028968672,
+          "std_deg": 3.063498374417445
+        }
+      },
+      "status": {
+        "waiting": 9,
+        "both": 194,
+        "partial": 113
+      },
+      "start_seq": 1263,
+      "last_seq": 1578,
+      "source_missing": 5
+    }
+  },
+  "final_no_trace": {
+    "entire_session_including_no_hand": {
+      "board": {
+        "frames": 5100,
+        "mode": "dual",
+        "elapsed_s": 80.9457,
+        "unique_hz": 63.005,
+        "gaps": 92,
+        "duplicates": 0,
+        "first": 178875,
+        "last": 184066,
+        "status": {
+          "missing_0_red": 2355,
+          "missing_0_green": 1689,
+          "missing_0_blue": 7,
+          "missing_1_red": 13,
+          "waiting": 214,
+          "both": 583,
+          "partial": 184,
+          "missing_1_green": 55
+        },
+        "complete": 583,
+        "complete_hz": 7.202,
+        "finger_hz": {
+          "index": 7.758,
+          "middle": 8.92
+        },
+        "ms_p50_p95_p99": {
+          "arm_and_PL": [
+            4.631,
+            9.914,
+            10.794
+          ],
+          "match": [
+            0.345,
+            3.6,
+            3.875
+          ],
+          "publish": [
+            0.9,
+            1.653,
+            1.709
+          ],
+          "lease_to_output": [
+            5.878,
+            14.985,
+            16.229
+          ]
+        }
+      },
+      "pc": {
+        "mode": "dual",
+        "elapsed_s": 80.91998250000324,
+        "packets": 5100,
+        "invalid": 0,
+        "arrival_hz": 63.01286582705076,
+        "seq_missing": 0,
+        "seq_duplicates": 0,
+        "seq_late": 0,
+        "source_missing": 92,
+        "source_duplicates": 0,
+        "source_late": 0,
+        "fresh": 5100,
+        "fresh_hz": 63.01286582705076,
+        "complete": 583,
+        "complete_hz": 7.2046481226065096,
+        "complete_max_gap_ms": 47208.228400002554,
+        "per_finger": {
+          "index": {
+            "valid": 628,
+            "valid_hz": 7.760753037730511,
+            "max_gap_ms": 47208.228400002554,
+            "mean_deg": 11.457207840104013,
+            "std_deg": 6.948681938851463
+          },
+          "middle": {
+            "valid": 722,
+            "valid_hz": 8.922394415989537,
+            "max_gap_ms": 47162.40470000048,
+            "mean_deg": 18.220032759478304,
+            "std_deg": 13.333538398762396
+          }
+        }
+      },
+      "hand_v2": {
+        "count": 5100,
+        "hz": 63.012688594093724
+      }
+    },
+    "still": {
+      "seconds": 6.0,
+      "packets": 374,
+      "arrival_hz": 62.333333333333336,
+      "fresh": 374,
+      "fresh_hz": 62.333333333333336,
+      "complete": 66,
+      "complete_hz": 11.0,
+      "complete_max_gap_ms": 3928.063600000314,
+      "raw": {
+        "index": {
+          "valid": 73,
+          "valid_hz": 12.166666666666666,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 14.51774065544556,
+          "std_deg": 8.15123841351317
+        },
+        "middle": {
+          "valid": 95,
+          "valid_hz": 15.833333333333334,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 15.873867730414831,
+          "std_deg": 10.431235040587223
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 73,
+          "valid_hz": 12.166666666666666,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 12.71238986944363,
+          "std_deg": 6.318570486780323
+        },
+        "middle": {
+          "valid": 95,
+          "valid_hz": 15.833333333333334,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 14.506373925454344,
+          "std_deg": 9.494958113771741
+        }
+      },
+      "status": {
+        "partial": 36,
+        "waiting": 51,
+        "both": 66,
+        "missing_1_red": 4,
+        "missing_0_green": 90,
+        "missing_0_red": 127
+      },
+      "start_seq": 986,
+      "last_seq": 1359,
+      "source_missing": 10
+    },
+    "movement": {
+      "seconds": 10.0,
+      "packets": 579,
+      "arrival_hz": 57.9,
+      "fresh": 579,
+      "fresh_hz": 57.9,
+      "complete": 348,
+      "complete_hz": 34.8,
+      "complete_max_gap_ms": 1509.7936000020127,
+      "raw": {
+        "index": {
+          "valid": 348,
+          "valid_hz": 34.8,
+          "max_gap_ms": 1509.7936000020127,
+          "mean_deg": 8.991957348536465,
+          "std_deg": 4.396512774182197
+        },
+        "middle": {
+          "valid": 444,
+          "valid_hz": 44.4,
+          "max_gap_ms": 1215.6190000023344,
+          "mean_deg": 13.50398070869289,
+          "std_deg": 6.683938886093623
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 348,
+          "valid_hz": 34.8,
+          "max_gap_ms": 1509.7936000020127,
+          "mean_deg": 7.468284040788825,
+          "std_deg": 3.3366514213131504
+        },
+        "middle": {
+          "valid": 444,
+          "valid_hz": 44.4,
+          "max_gap_ms": 1215.6190000023344,
+          "mean_deg": 12.56638611624403,
+          "std_deg": 5.513980164820378
+        }
+      },
+      "status": {
+        "partial": 96,
+        "both": 348,
+        "waiting": 82,
+        "missing_1_green": 53
+      },
+      "start_seq": 1360,
+      "last_seq": 1938,
+      "source_missing": 61
+    },
+    "total": {
+      "seconds": 16.0,
+      "packets": 953,
+      "arrival_hz": 59.5625,
+      "fresh": 953,
+      "fresh_hz": 59.5625,
+      "complete": 414,
+      "complete_hz": 25.875,
+      "complete_max_gap_ms": 3928.063600000314,
+      "raw": {
+        "index": {
+          "valid": 421,
+          "valid_hz": 26.3125,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 9.950109798428064,
+          "std_deg": 5.6458047928961905
+        },
+        "middle": {
+          "valid": 539,
+          "valid_hz": 33.6875,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 13.921678792298783,
+          "std_deg": 7.536213726565299
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 421,
+          "valid_hz": 26.3125,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 8.377594552645837,
+          "std_deg": 4.4796425046474315
+        },
+        "middle": {
+          "valid": 539,
+          "valid_hz": 33.6875,
+          "max_gap_ms": 3928.063600000314,
+          "mean_deg": 12.908313466661433,
+          "std_deg": 6.440614751406772
+        }
+      },
+      "status": {
+        "partial": 132,
+        "waiting": 133,
+        "both": 414,
+        "missing_1_red": 4,
+        "missing_0_green": 90,
+        "missing_0_red": 127,
+        "missing_1_green": 53
+      },
+      "start_seq": 986,
+      "last_seq": 1938,
+      "source_missing": 71
+    },
+    "last_5s_posthoc": {
+      "seconds": 5.0,
+      "packets": 276,
+      "arrival_hz": 55.2,
+      "fresh": 276,
+      "fresh_hz": 55.2,
+      "complete": 275,
+      "complete_hz": 55.0,
+      "complete_max_gap_ms": 44.92670000036014,
+      "raw": {
+        "index": {
+          "valid": 275,
+          "valid_hz": 55.0,
+          "max_gap_ms": 44.92670000036014,
+          "mean_deg": 8.64405854416325,
+          "std_deg": 3.77613393816754
+        },
+        "middle": {
+          "valid": 276,
+          "valid_hz": 55.2,
+          "max_gap_ms": 31.527400002232753,
+          "mean_deg": 13.75181152081446,
+          "std_deg": 6.8743940548229014
+        }
+      },
+      "filtered": {
+        "index": {
+          "valid": 275,
+          "valid_hz": 55.0,
+          "max_gap_ms": 44.92670000036014,
+          "mean_deg": 7.339524748641978,
+          "std_deg": 3.074607925644179
+        },
+        "middle": {
+          "valid": 276,
+          "valid_hz": 55.2,
+          "max_gap_ms": 31.527400002232753,
+          "mean_deg": 12.837956456691298,
+          "std_deg": 6.2878187396909055
+        }
+      },
+      "status": {
+        "both": 275,
+        "partial": 1
+      },
+      "start_seq": 1663,
+      "last_seq": 1938,
+      "source_missing": 43
+    }
+  }
+}

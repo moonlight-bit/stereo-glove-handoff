@@ -1,0 +1,182 @@
+{
+  "test": "integration/tests/vga_pixel_probe.py",
+  "profile": 5,
+  "synthetic_in_leased_ddr": true,
+  "real_glove": false,
+  "bit_sha256": "4300e758316a2f1bb88feb89e8d69a919d62105050035181ccd691dbfd24f02f",
+  "runs": [
+    {
+      "precollect_gc": false,
+      "board": {
+        "synthetic_before_pl": true,
+        "load_probe": {
+          "frames": 3000,
+          "mode": "dual",
+          "elapsed_s": 46.9191,
+          "unique_hz": 63.94,
+          "gaps": 9,
+          "duplicates": 0,
+          "first": 40456,
+          "last": 43464,
+          "status": {
+            "both": 2999,
+            "expired": 1
+          },
+          "complete": 2999,
+          "complete_hz": 63.919,
+          "finger_hz": {
+            "index": 63.919,
+            "middle": 63.919
+          },
+          "ms_p50_p95_p99": {
+            "arm_and_PL": [
+              9.738,
+              9.811,
+              9.9
+            ],
+            "match": [
+              3.286,
+              3.397,
+              3.473
+            ],
+            "publish": [
+              1.367,
+              1.435,
+              1.481
+            ],
+            "lease_to_output": [
+              14.401,
+              14.565,
+              14.892
+            ]
+          }
+        },
+        "max_angle_error_deg": 0.0
+      },
+      "pc_diagnostic": {
+        "mode": "dual",
+        "elapsed_s": 46.887921300000016,
+        "packets": 3000,
+        "invalid": 0,
+        "arrival_hz": 63.9610355257954,
+        "seq_missing": 0,
+        "seq_duplicates": 0,
+        "seq_late": 0,
+        "source_missing": 9,
+        "source_duplicates": 0,
+        "source_late": 0,
+        "fresh": 3000,
+        "fresh_hz": 63.9610355257954,
+        "complete": 2999,
+        "complete_hz": 63.939708071468694,
+        "complete_max_gap_ms": 107.60130000198842,
+        "per_finger": {
+          "index": {
+            "valid": 2999,
+            "valid_hz": 63.939708071468694,
+            "max_gap_ms": 107.60130000198842,
+            "mean_deg": 35.08848204702803,
+            "std_deg": 24.842267104788647
+          },
+          "middle": {
+            "valid": 2999,
+            "valid_hz": 63.939708071468694,
+            "max_gap_ms": 107.60130000198842,
+            "mean_deg": 34.950514462960356,
+            "std_deg": 24.805656126091694
+          }
+        }
+      },
+      "pc_hand_v2": {
+        "count": 3000,
+        "hz": 63.96107999633716
+      }
+    },
+    {
+      "precollect_gc": true,
+      "board": {
+        "synthetic_before_pl": true,
+        "load_probe": {
+          "frames": 3000,
+          "mode": "dual",
+          "elapsed_s": 46.8694,
+          "unique_hz": 64.008,
+          "gaps": 5,
+          "duplicates": 0,
+          "first": 46315,
+          "last": 49319,
+          "status": {
+            "both": 3000
+          },
+          "complete": 3000,
+          "complete_hz": 64.008,
+          "finger_hz": {
+            "index": 64.008,
+            "middle": 64.008
+          },
+          "ms_p50_p95_p99": {
+            "arm_and_PL": [
+              9.751,
+              9.814,
+              9.944
+            ],
+            "match": [
+              3.287,
+              3.399,
+              3.52
+            ],
+            "publish": [
+              1.367,
+              1.437,
+              1.476
+            ],
+            "lease_to_output": [
+              14.415,
+              14.575,
+              14.76
+            ]
+          }
+        },
+        "max_angle_error_deg": 0.0
+      },
+      "pc_diagnostic": {
+        "mode": "dual",
+        "elapsed_s": 46.825195299999905,
+        "packets": 3000,
+        "invalid": 0,
+        "arrival_hz": 64.04671631983575,
+        "seq_missing": 0,
+        "seq_duplicates": 0,
+        "seq_late": 0,
+        "source_missing": 5,
+        "source_duplicates": 0,
+        "source_late": 0,
+        "fresh": 3000,
+        "fresh_hz": 64.04671631983575,
+        "complete": 3000,
+        "complete_hz": 64.04671631983575,
+        "complete_max_gap_ms": 29.970900002808776,
+        "per_finger": {
+          "index": {
+            "valid": 3000,
+            "valid_hz": 64.04671631983575,
+            "max_gap_ms": 29.970900002808776,
+            "mean_deg": 35.079495920463785,
+            "std_deg": 24.843000881981055
+          },
+          "middle": {
+            "valid": 3000,
+            "valid_hz": 64.04671631983575,
+            "max_gap_ms": 29.970900002808776,
+            "mean_deg": 34.958195830403454,
+            "std_deg": 24.805088594908792
+          }
+        }
+      },
+      "pc_hand_v2": {
+        "count": 3000,
+        "hz": 64.04684598594447
+      }
+    }
+  ]
+}

@@ -10,11 +10,13 @@ ORDER = ((0,1,2),(2,0,1))
 
 
 def dist(a,b):
-    return math.sqrt(sum((x-y)**2 for x,y in zip(a,b)))
+    x,y,z=a[0]-b[0],a[1]-b[1],a[2]-b[2]
+    return math.sqrt(x*x+y*y+z*z)
 
 
 def cosine(a,b,c,d):
-    return sum((y-x)*(v-u) for x,y,u,v in zip(a,b,c,d))/(dist(a,b)*dist(c,d))
+    return ((b[0]-a[0])*(d[0]-c[0])+(b[1]-a[1])*(d[1]-c[1])+
+            (b[2]-a[2])*(d[2]-c[2]))/(dist(a,b)*dist(c,d))
 
 
 def pair_candidates(raw,meter):
@@ -58,19 +60,30 @@ def pair_candidates(raw,meter):
 
 def chains(groups,order,prev):
     found=[]
-    for trip in product(*(groups[c] for c in order)):
-        pts=[e[1] for e in trip]
-        a,b,c=pts
-        l,r=dist(a,b),dist(b,c)
-        if not (12<=l<=33 and 10<=r<=29 and dist(a,c)>=12):
-            continue
-        if cosine(a,b,b,c)<-.57:
-            continue
-        score=sum(e[0] for e in trip)+abs(l-21)/6+abs(r-18)/6
-        if prev:
-            drift=sum(dist(x,y) for x,y in zip(prev,pts))/3
-            score+=min(drift/14,5)
-        found.append((score,pts,{e[2] for e in trip},{e[3] for e in trip},trip))
+    # Reject impossible proximal links before enumerating distal candidates.
+    # Reuse squared lengths and the cosine rule on the ARM hot path.
+    proximal,joint,distal=(groups[i] for i in order)
+    for first in proximal:
+        a=first[1]
+        for second in joint:
+            b=second[1]
+            l=dist(a,b)
+            if not 12<=l<=33:
+                continue
+            for third in distal:
+                c=third[1]
+                r=dist(b,c)
+                if not 10<=r<=29:
+                    continue
+                span=dist(a,c)
+                if span<12 or span*span-l*l-r*r < -1.14*l*r:
+                    continue
+                score=first[0]+second[0]+third[0]+abs(l-21)/6+abs(r-18)/6
+                if prev:
+                    drift=(dist(prev[0],a)+dist(prev[1],b)+dist(prev[2],c))/3
+                    score+=min(drift/14,5)
+                found.append((score,[a,b,c],{first[2],second[2],third[2]},
+                              {first[3],second[3],third[3]},(first,second,third)))
     return sorted(found,key=lambda x:x[0])[:10]
 
 

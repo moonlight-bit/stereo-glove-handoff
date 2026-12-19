@@ -1,0 +1,56 @@
+{
+  "R": {
+    "red": {
+      "h_min": 169,
+      "h_max": 9,
+      "s_min": 58,
+      "v_min": 85
+    },
+    "green": {
+      "h_min": 31,
+      "h_max": 65,
+      "s_min": 12,
+      "v_min": 103
+    },
+    "blue": {
+      "h_min": 101,
+      "h_max": 122,
+      "s_min": 70,
+      "v_min": 94
+    },
+    "yellow": {
+      "h_min": 20,
+      "h_max": 20,
+      "s_min": 110,
+      "v_min": 255
+    }
+  },
+  "L": {
+    "red": {
+      "h_min": 169,
+      "h_max": 10,
+      "s_min": 58,
+      "v_min": 85
+    },
+    "green": {
+      "h_min": 31,
+      "h_max": 65,
+      "s_min": 31,
+      "v_min": 103
+    },
+    "blue": {
+      "h_min": 101,
+      "h_max": 122,
+      "s_min": 70,
+      "v_min": 94
+    },
+    "yellow": {
+      "h_min": 20,
+      "h_max": 20,
+      "s_min": 110,
+      "v_min": 255
+    }
+  },
+  "min_area": 96,
+  "max_area": 2000
+}

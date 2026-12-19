@@ -25,13 +25,21 @@ module dvp_pixel_fifo(
   else if(!init_sync[1])warm<=0;
   else if(!warm[5])warm<=warm+1'b1;
  wire fifo_reset=!warm[5];
- reg pending_frame;
+ // VSYNC can pulse entirely between two PCLK edges when blanking is
+ // gated. Carry a marker with the *next* IOB sample. The last byte from
+ // the preceding frame may still be in the IOB when VSYNC arrives.
+ reg pending_frame,frame_marker,waiting;
  wire boundary=vsync || !local_resetn;
  always @(posedge pclk or posedge boundary)
   if(boundary)pending_frame<=1;
-  else if(href)pending_frame<=0;
- reg first_sample;
- always @(posedge pclk)first_sample<=pending_frame && href;
+  else pending_frame<=0;
+ always @(posedge pclk)frame_marker<=pending_frame;
+ // Only the IOB copy of HREF may qualify the data and byte phase.
+ always @(posedge pclk or negedge local_resetn)
+  if(!local_resetn)waiting<=1;
+  else if(sample_valid)waiting<=0;
+  else if(frame_marker)waiting<=1;
+ wire first_sample=sample_valid && (frame_marker || waiting);
  reg phase,accept_frame;
  reg [7:0] low_byte;
  reg [9:0] pixel_x;

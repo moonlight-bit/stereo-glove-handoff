@@ -9,7 +9,7 @@ from sticker_meter import triangulate
 COLORS = ('red','green','blue')
 
 
-def candidates(regions, previous):
+def candidates(regions, previous, min_fill=.36):
     groups = [[] for _ in COLORS]
     for r in regions:
         if r['color'] not in COLORS:
@@ -20,7 +20,7 @@ def candidates(regions, previous):
         if min(x,y)<=0 or x+w>=640 or y+h>=720 or min(w,h)<.36*max(w,h):
             continue
         fill = a/(w*h)
-        if fill<.36 or a<28:
+        if fill<min_fill or a<28:
             continue
         u,v = r['u'],r['v']
         score = .5*math.log(a)+min(.8,fill)+.45*min(w,h)/max(w,h)

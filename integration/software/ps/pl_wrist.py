@@ -31,7 +31,7 @@ def observe(hw, token, meter):
 
 def run(hw, slots, meter, output, count, process=observe):
     temp = output.with_suffix('.tmp')
-    start = time.monotonic()
+    start = time.perf_counter()
     previous = None
     fresh = valid = gaps = total = 0
     hw.start_capture(slots[0])
@@ -54,7 +54,9 @@ def run(hw, slots, meter, output, count, process=observe):
             temp.write_text(json.dumps(doc))
             os.replace(str(temp), str(output))
         if total % 120 == 0 or total == count:
-            elapsed = time.monotonic()-start
+            elapsed = time.perf_counter()-start
+            if elapsed <= 0:
+                continue
             print('frames={} unique_hz={:.2f} valid_hz={:.2f} gaps={} duplicates={}'.format(
                 total, fresh/elapsed, valid/elapsed, gaps, total-fresh), flush=True)
 

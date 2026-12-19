@@ -301,11 +301,13 @@ module ov5640_init_table_rgb #(
     rom[247] = 24'h4837_16; // MIPI global timing
     rom[248] = 24'h3824_04; // PCLK manual divider
     rom[249] = 24'h5001_83; // SDE on, CMX on, AWB on
-    rom[250] = 24'h3503_01; // manual exposure, automatic gain
-    rom[252] = 24'h3501_10; // exposure 256 lines, manual exposure / auto gain
-    rom[253] = 24'h3502_00;
+    // Seed shutter before enabling AEC/AGC. camera_init overrides the
+    // exposure limits to VTS - 4 for both eyes. Keep the shared wake at 254.
+    rom[250] = 24'h3500_00;
+    rom[251] = 24'h3501_10;
+    rom[252] = 24'h3502_00;
+    rom[253] = 24'h3503_00;
     rom[254] = 24'h3008_02;
-    rom[251] = 24'h3500_00; // VS 1
   end
 
   always @ (posedge clk)

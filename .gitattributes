@@ -16,3 +16,8 @@
 *.npz binary
 *.pdf binary
 *.docx binary
+
+# The PCLK runtime package verifies the hashes of these files on every OS.
+handoff/calibration/glove_pclk5.json -text whitespace=cr-at-eol
+handoff/calibration/stereo_vga5.json -text whitespace=cr-at-eol
+integration/vga60_pclk_windows.csv text eol=lf

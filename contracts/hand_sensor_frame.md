@@ -22,5 +22,9 @@ remain available for optional diagnostics.
 | 72 | `uint16[5]` | board-calibrated bend: 0 = open, 4095 = fully bent |
 | 82 | `uint16` | reserved |
 
-The PC rejects duplicate and out-of-order sequences. A missing source holds its
-last value and clears the corresponding validity flag; it does not reset the hand.
+The PC rejects duplicate and out-of-order sequences. For wrist position and IMU,
+use the corresponding validity flag before applying a reading. The
+[VGA vision-only preview](vga60_joints.md) clears both of those flags. HAND v2
+has no per-finger validity bits. In that preview, a missing bend is encoded as
+zero, which is also a valid straight finger. Use the companion joint stream to
+distinguish these cases.

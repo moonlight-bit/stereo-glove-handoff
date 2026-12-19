@@ -1,0 +1,65 @@
+{
+  "cf5a4f8e": {
+    "mode": 5,
+    "frames": 20,
+    "source_hz": 64.15342202592976,
+    "eyes": [
+      {
+        "Y": 120.1037,
+        "chroma_outlier48_pct": 1.8285,
+        "chroma_outlier100_pct": 0.5755,
+        "p99_chroma_residual": 64.0,
+        "large_changes_pct": 3.1328
+      },
+      {
+        "Y": 97.49,
+        "chroma_outlier48_pct": 20.5016,
+        "chroma_outlier100_pct": 9.887,
+        "p99_chroma_residual": 136.0,
+        "large_changes_pct": 34.4847
+      }
+    ]
+  },
+  "fb41121a": {
+    "mode": 5,
+    "frames": 20,
+    "source_hz": 64.15367915446238,
+    "eyes": [
+      {
+        "Y": 122.0984,
+        "chroma_outlier48_pct": 0.0,
+        "chroma_outlier100_pct": 0.0,
+        "p99_chroma_residual": 12.0,
+        "large_changes_pct": 0.0
+      },
+      {
+        "Y": 120.768,
+        "chroma_outlier48_pct": 0.0,
+        "chroma_outlier100_pct": 0.0,
+        "p99_chroma_residual": 12.0,
+        "large_changes_pct": 0.0
+      }
+    ]
+  },
+  "fb41121a_cold": {
+    "mode": 5,
+    "frames": 20,
+    "source_hz": 64.15367374933689,
+    "eyes": [
+      {
+        "Y": 118.5549,
+        "chroma_outlier48_pct": 0.0,
+        "chroma_outlier100_pct": 0.0,
+        "p99_chroma_residual": 12.0,
+        "large_changes_pct": 0.0
+      },
+      {
+        "Y": 117.4803,
+        "chroma_outlier48_pct": 0.0,
+        "chroma_outlier100_pct": 0.0,
+        "p99_chroma_residual": 12.0,
+        "large_changes_pct": 0.0
+      }
+    ]
+  }
+}

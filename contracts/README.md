@@ -1,5 +1,7 @@
 # Shared contracts
 
+For VGA dual-finger tracking, see [capture and buffer ownership](vga60_capture.md) and [vga60.joints.v1](vga60_joints.md). The latter includes the mapping to the optional HAND v2 preview.
+
 These documents define the boundaries between independently developed modules. Payload fields are little-endian. Cross-module PL streams use 32-bit AXI4-Stream words and assert `TLAST` on the final word of one frame.
 
 CameraFrame, StrainFrame and HandPoseFrame use version `0.2`. The independent

@@ -1,5 +1,7 @@
 # Board integration
 
+For the 640×480 PCLK/AEC dual-finger release, start with the [runbook and results](VGA60_PCLK.md) and [joint stream contract](../contracts/vga60_joints.md). The experimental 5-pixel gate below belongs to the earlier demo. The current sparse VGA matcher uses 2.5 pixels.
+
 ## Current first-demo data path
 
 The stereo matching vertical gate is currently an experimental 5 pixels (the
