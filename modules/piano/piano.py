@@ -56,6 +56,7 @@ def fk(bend, angle=(None,None), rot=IDENTITY, shift=(0,0,0)):
 class Engine:
     def __init__(self,cal):
         self.rotation=flat(cal['axes'])
+        self.orange=cal.get('forward_source')=='orange'
         self.origin=array(cal['origin_mm'],3)
         self.geometry=array([cal[k] for k in ('key_mm','depth_mm','margin_mm')],3)
         w,d,m=self.geometry
@@ -66,7 +67,8 @@ class Engine:
         if any(abs(sum(x*y for x,y in zip(v,u))-float(i==j))>1e-5
                for i,v in enumerate((a,b,c)) for j,u in enumerate((a,b,c))):
             raise ValueError('Non-orthogonal axes')
-        if sum(c[i]*(a[i-2]*b[i-1]-a[i-1]*b[i-2]) for i in range(3))<.999:
+        parity=-1 if cal.get('sensor_flip_y') is True else 1
+        if parity*sum(c[i]*(a[i-2]*b[i-1]-a[i-1]*b[i-2]) for i in range(3))<.999:
             raise ValueError('Invalid handedness')
         self.cfg={}
         self.offset={}
@@ -137,7 +139,13 @@ class Engine:
                 try:
                     xyz=flat(row['xyz_mm'][name])
                     dst=(D*3)()
-                    if lib.pad_point(xyz,self.rotation,self.origin,*self.offset[name],dst):
+                    if self.orange:
+                        spot=array(row['pad_xyz_mm'][name],3)
+                        if spot[2]<=0:raise ValueError('Invalid pad depth')
+                        for i in range(3):
+                            dst[i]=sum(self.rotation[3*i+j]*(spot[j]-self.origin[j]) for j in range(3))
+                        dst[2]-=self.offset[name][1]
+                    if self.orange or lib.pad_point(xyz,self.rotation,self.origin,*self.offset[name],dst):
                         pt=dst
                         self.seen[name]=list(dst)
                         f=filtered.get(name) if isinstance(filtered,dict) else None

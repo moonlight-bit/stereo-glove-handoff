@@ -19,7 +19,10 @@ def fit_plane(doc):
     u,s,v=np.linalg.svd((src-src.mean(0)).T.dot(dst-dst.mean(0)))
     if s[1]<1:raise ValueError('Degenerate keyboard')
     axes=v.T.dot(u.T)
-    if np.linalg.det(axes)<0:
+    # With a vertically mirrored sensor the raw optical basis has opposite parity.
+    # Keep all measurements in that basis, and map height towards the cameras.
+    mirrored=doc.get('sensor_flip_y') is True
+    if (np.linalg.det(axes)<0)!=mirrored:
         v[2]*=-1
         axes=v.T.dot(u.T)
     origin=src.mean(0)-axes.T.dot(dst.mean(0))
@@ -33,7 +36,7 @@ def fit_plane(doc):
     err=[residual(src,dst),residual(check,truth)]
     if max(err)>doc['max_fit_error_mm'] or project([0,0,0])[2]<=0:
         raise ValueError('Check corner order, scale and independent residuals: %s'%err)
-    return dict(source=doc['source'],origin_mm=origin.tolist(),axes=axes.tolist(),
+    return dict(source=doc['source'],origin_mm=origin.tolist(),axes=axes.tolist(),sensor_flip_y=mirrored,
                 key_mm=w,depth_mm=d,max_residuals_mm=err)
 
 

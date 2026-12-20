@@ -1,0 +1,265 @@
+"""Opt-in board-side paper tracking. Read only a leased R|L pair, never own a DMA."""
+import time
+import cv2
+import numpy as np
+from locate import DEFAULT, SHEET, SparseGeometry, peaks
+
+
+def targets(cal):
+    return np.column_stack((SHEET*[cal['key_mm']/24.,cal['depth_mm']/120.],np.zeros(6)))
+
+
+def world(cal):
+    return targets(cal).dot(np.asarray(cal['axes']))+cal['origin_mm']
+
+
+def fit_visible(cal,points):
+    """Fit a proper (or sensor-mirrored) rigid frame to a wide subset of A..F."""
+    ids=sorted(points)
+    if len(ids)<4:
+        raise ValueError('Need at least four paired rings')
+    dst=targets(cal)[ids]
+    area=cv2.contourArea(cv2.convexHull(np.float32(dst[:,:2])))
+    if area<.32*7*cal['key_mm']*cal['depth_mm']:
+        raise ValueError('Insufficient span')
+    src=np.array([points[i] for i in ids],float)
+    if not np.isfinite(src).all() or np.any(src[:,2]<=0):
+        raise ValueError('Invalid depth')
+    u,_,v=np.linalg.svd((src-src.mean(0)).T.dot(dst-dst.mean(0)))
+    axes=v.T.dot(u.T)
+    if (np.linalg.det(axes)<0)!=bool(cal.get('sensor_flip_y')):
+        v[2]*=-1
+        axes=v.T.dot(u.T)
+    origin=src.mean(0)-dst.mean(0).dot(axes)
+    err=np.linalg.norm((src-origin).dot(axes.T)-dst,axis=1).max()
+    if err>2.5 or np.dot(-origin,axes[2])<=0:
+        raise ValueError('Inconsistent plane')
+    return dict(origin_mm=origin.tolist(),axes=axes.tolist(),rings=len(ids),residual=round(float(err),3))
+
+
+def assign(cal,geo,picks):
+    """Match by absolute metric distances and orientation, not by image X ordering."""
+    if len(picks)!=2 or min(map(len,picks))<4:
+        raise ValueError('Insufficient rings')
+    rect=[geo.rectify(i,(list(p),[],[]))[0] for i,p in enumerate(picks)]
+    options=[]
+    for i,a in enumerate(rect[0]):
+        for j,b in enumerate(rect[1]):
+            if abs(a[1]-b[1])>2.5:
+                continue
+            p=geo.xyz(a,b)
+            if p is not None and abs(p[2]-cal['origin_mm'][2])<160:
+                options.append((i,j,np.asarray(p)))
+    if not 4<=len(options)<=14:
+        raise ValueError('Unclear stereo correspondences')
+    ref=targets(cal)
+    delta=ref[:,None]-ref
+    lengths=np.linalg.norm(delta,axis=2)
+    xyz=np.array([item[2] for item in options])
+    q=xyz.dot(np.asarray(cal['axes']).T)
+    # Each directed edge must agree with the known printed length and be
+    # within 25 degrees of the calibrated keyboard direction.
+    edges={}
+    for i,(ri,li,_) in enumerate(options):
+        for j,(rj,lj,_) in enumerate(options[:i]):
+            if ri==rj or li==lj:
+                continue
+            v=q[i]-q[j]
+            size=np.linalg.norm(v)
+            ok=(abs(lengths-size)<3.6)&(delta.dot(v)>.906*lengths*size)
+            if ok.any():
+                edges[i,j]=ok
+    best=[]
+    def search(start,items):
+        if len(items)>=4:
+            if not best or len(items)>len(best[0]):
+                best[:]=[items]
+            elif len(items)==len(best[0]):
+                best.append(items)
+        if len(items)==6:
+            return
+        for i in range(start,len(options)):
+            if len(items)+len(options)-i<max(4,len(best[0]) if best else 0):
+                break
+            valid=np.ones(6,bool)
+            for j,k in items:
+                edge=edges.get((i,j))
+                if edge is None:
+                    break
+                valid&=edge[:,k]
+            else:
+                for k in np.flatnonzero(valid):
+                    search(i+1,items+[(i,int(k))])
+    search(0,[])
+    if len(best)!=1:
+        raise ValueError('No unique paper layout')
+    matches=best[0]
+    points={k:xyz[i] for i,k in matches}
+    pose=fit_visible(cal,points)
+    uv={k:tuple(picks[s][options[i][s]][1:] for s in (0,1)) for i,k in matches}
+    return pose,uv
+
+
+def find_sheet(frame,cal,geo):
+    gray=cv2.cvtColor(frame.view(np.uint8).reshape(480,1280,2),cv2.COLOR_BGR5652GRAY)
+    # Ring diameter at the measured camera distance is about nine pixels.
+    # The multi-scale initial calibration remains available for other rigs.
+    picks=[peaks(img,.50,(4.5,)) for img in np.hsplit(gray,2)]
+    return assign(cal,geo,picks)
+
+
+def patch(frame,eye,coord):
+    x,y=(int(round(v)) for v in coord)
+    if not (12<=x<628 and 12<=y<468):
+        return None
+    x+=640*eye
+    # Copy just the green channel of a 24x24 crop. No buffer view can
+    # survive release_pair. The cold search is the only full-frame copy.
+    return ((frame[y-12:y+12,x-12:x+12].copy()>>5)&63).astype(np.uint8)
+
+
+def templates(frame,uv):
+    out={}
+    for k,coords in uv.items():
+        pair=[patch(frame,s,xy) for s,xy in enumerate(coords)]
+        if all(a is not None and np.std(a)>1. for a in pair):
+            out[k]=[(xy,a[5:-5,5:-5].copy()) for xy,a in zip(coords,pair)]
+    return out
+
+
+def anchored(frame,refs):
+    """Two separated rings must still be in place in both eyes."""
+    seen=[]
+    for k,pair in refs.items():
+        for eye,(xy,ref) in enumerate(pair):
+            buf=patch(frame,eye,xy)
+            if buf is None or cv2.minMaxLoc(cv2.matchTemplate(buf,ref,cv2.TM_CCOEFF_NORMED))[1]<.72:
+                break
+        else:
+            if any(sum((float(a)-float(b))**2 for a,b in zip(SHEET[k],SHEET[j]))>=55**2 for j in seen):
+                return True
+            seen.append(k)
+    return False
+
+
+class PaperWatch:
+    """Pending poses never reach contact detection. Confirm a new pose in two pairs."""
+    def __init__(self,cal,geo=None):
+        self.cal=dict(cal)
+        self.geo=geo or SparseGeometry(DEFAULT)
+        self.rev=0
+        self.refs={}
+        self.pending=None
+        self.locked=False
+        self.next_check=0.
+        self.next_fit=0.
+        self.last_checked=0.
+        self.scans=self.probes=0
+        self.pose=None
+        self.hand_until=0.
+        self.last_full=0.
+        self.misses=0
+
+    def hand(self,now):
+        # Keep the established plane through glove occlusion. Even a few ms
+        # of DDR reads during a dual-hand match can skip the next capture.
+        if self.locked:
+            self.hand_until=now+.60
+            self.next_check=max(self.next_check,self.hand_until)
+            self.misses=0
+
+    def process(self,frame,now):
+        if now<self.next_check:
+            return
+        self.next_check=now+.20
+        if self.refs:
+            self.probes+=1
+            if anchored(frame,self.refs):
+                self.locked=True
+                self.last_checked=now
+                self.misses=0
+                return
+            self.misses+=1
+            if self.misses<2:
+                return
+            self.refs={}
+            self.locked=False
+            self.misses=0
+            self.next_fit=now+.08
+            return
+        if now<self.next_fit:
+            return
+        self.scans+=1
+        started=time.monotonic()
+        try:
+            pose,uv=find_sheet(frame.copy(),self.cal,self.geo)
+        except ValueError:
+            self.pending=None
+            return
+        finally:
+            # On A9 a full-frame search can exceed 0.5 s. Let the pending
+            # DMA frame drain and publish fresh "paused" samples in between.
+            self.next_fit=now+(time.monotonic()-started)+.30
+        candidate=dict(self.cal,**pose)
+        corners=world(candidate)[:4]
+        prior=self.pending
+        self.pending=corners
+        if prior is None or np.max(np.linalg.norm(corners-prior,axis=1))>3.0:
+            return
+        refs=templates(frame,uv)
+        if len(refs)<4 or not anchored(frame,refs):
+            self.pending=None
+            return
+        movement=float(np.max(np.linalg.norm(corners-world(self.cal)[:4],axis=1)))
+        # Avoid changing a calibrated coordinate system for stereo noise.
+        if movement>=4.0:
+            self.cal=candidate
+        self.rev+=1
+        self.pose=dict(rev=self.rev,axes=self.cal['axes'],origin_mm=self.cal['origin_mm'],
+                       rings=len(refs),shift_mm=round(movement,2),residual=pose['residual'])
+        self.refs=refs
+        self.pending=None
+        self.last_full=0.
+        # Recheck the confirmed position in a fresh lease before allowing strokes.
+        self.next_check=now+(time.monotonic()-started)+.045
+        print('paper fit',self.pose,flush=True)
+
+    def current(self,now):
+        if not self.locked:
+            return None
+        if now-self.last_full>.50:
+            self.last_full=now
+            return self.pose
+        return self.rev
+
+
+class WatchedCapture:
+    """Use the existing single-owner lease, not a second camera/VDMA process."""
+    def __init__(self,hardware,watch):
+        self.hardware,self.watch=hardware,watch
+
+    def __getattr__(self,name):
+        return getattr(self.hardware,name)
+
+    def eyes(self,token):
+        tables=self.hardware.eyes(token)
+        now=time.monotonic()
+        if now>=self.watch.next_check:
+            # The matcher receives this frame later. Check the raw colour
+            # tables now so even the first frame of a stroke stays cheap.
+            if self.watch.locked:
+                rows=tables['R'][0]
+                if any(r['color']=='yellow' and 60<=r['area_px']<=1100 for r in rows) and any(
+                        r['color']=='blue' and r['area_px']>=40 for r in rows):
+                    self.watch.hand(now)
+                    return tables
+            from vga_driver import BASE, SLOTS
+            if self.hardware.token!=token or token['base'] not in SLOTS:
+                raise RuntimeError('Invalid camera lease')
+            frame=np.frombuffer(self.hardware.mem,'<u2',count=480*1280,
+                                offset=token['base']-BASE).reshape(480,1280)
+            try:
+                self.watch.process(frame,now)
+            finally:
+                del frame
+        return tables

@@ -1,0 +1,389 @@
+{
+  "session": {
+    "teaching": {
+      "source": "live",
+      "wall_s": 60.0001,
+      "updates": 3847,
+      "both": 3731,
+      "update_hz": 64.117,
+      "paint_hz": 59.917,
+      "slots": 3600,
+      "painted": 3595,
+      "new_source_renders": 3593,
+      "skipped": 5,
+      "late": 4,
+      "completed": [
+        3,
+        3,
+        3
+      ],
+      "decode_step_ms": {
+        "mean": 2.222,
+        "p95": 2.363,
+        "maximum": 3.543
+      },
+      "paint_ms": {
+        "mean": 5.679,
+        "p95": 7.889,
+        "maximum": 31.592
+      },
+      "schedule_to_ready_ms": {
+        "mean": 6.351,
+        "p95": 8.606,
+        "maximum": 33.606
+      },
+      "j6": {
+        "acknowledged": 3571,
+        "busy": 40,
+        "flip_hz": 59.52,
+        "underflows": 0,
+        "format_errors": 0
+      },
+      "feedback": {
+        "correct": 9,
+        "wrong_key": 17
+      }
+    },
+    "vision": {
+      "frames": 5288,
+      "mode": "dual",
+      "elapsed_s": 82.6222,
+      "unique_hz": 64.002,
+      "gaps": 11,
+      "duplicates": 0,
+      "first": 29128,
+      "last": 34426,
+      "status": {
+        "both": 5172,
+        "partial": 42,
+        "waiting": 74
+      },
+      "complete": 5172,
+      "complete_hz": 62.598,
+      "finger_hz": {
+        "index": 62.864,
+        "middle": 62.84
+      },
+      "ms_p50_p95_p99": {
+        "arm_and_PL": [
+          8.563,
+          8.778,
+          8.904
+        ],
+        "match": [
+          4.101,
+          4.482,
+          4.86
+        ],
+        "publish": [
+          1.256,
+          1.453,
+          1.547
+        ],
+        "lease_to_output": [
+          13.969,
+          14.575,
+          15.135
+        ]
+      }
+    }
+  },
+  "orange": {
+    "teaching": {
+      "source": "live",
+      "wall_s": 60.0001,
+      "updates": 2836,
+      "both": 2836,
+      "update_hz": 47.267,
+      "paint_hz": 59.933,
+      "slots": 3600,
+      "painted": 3596,
+      "new_source_renders": 2758,
+      "skipped": 4,
+      "late": 4,
+      "completed": [
+        0
+      ],
+      "decode_step_ms": {
+        "mean": 2.599,
+        "p95": 2.734,
+        "maximum": 2.987
+      },
+      "paint_ms": {
+        "mean": 5.503,
+        "p95": 6.649,
+        "maximum": 31.315
+      },
+      "schedule_to_ready_ms": {
+        "mean": 6.24,
+        "p95": 8.028,
+        "maximum": 32.507
+      },
+      "j6": {
+        "acknowledged": 2657,
+        "busy": 939,
+        "flip_hz": 44.28,
+        "underflows": 0,
+        "format_errors": 0
+      },
+      "feedback": {}
+    },
+    "vision": {
+      "frames": 4480,
+      "mode": "dual",
+      "elapsed_s": 87.8976,
+      "unique_hz": 50.968,
+      "gaps": 1158,
+      "duplicates": 0,
+      "first": 58162,
+      "last": 63799,
+      "status": {
+        "missing_0_red": 515,
+        "waiting": 7,
+        "both": 3958
+      },
+      "complete": 3958,
+      "complete_hz": 45.03,
+      "finger_hz": {
+        "index": 45.03,
+        "middle": 45.03
+      },
+      "ms_p50_p95_p99": {
+        "arm_and_PL": [
+          8.669,
+          8.937,
+          9.102
+        ],
+        "match": [
+          5.353,
+          5.688,
+          6.192
+        ],
+        "publish": [
+          1.318,
+          1.478,
+          1.6
+        ],
+        "lease_to_output": [
+          15.421,
+          15.917,
+          16.773
+        ]
+      }
+    }
+  },
+  "session-v2": {
+    "teaching": {
+      "source": "live",
+      "wall_s": 60.0001,
+      "updates": 3643,
+      "both": 3606,
+      "update_hz": 60.717,
+      "paint_hz": 56.883,
+      "slots": 3600,
+      "painted": 3413,
+      "new_source_renders": 3405,
+      "skipped": 187,
+      "late": 8,
+      "completed": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        2
+      ],
+      "decode_step_ms": {
+        "mean": 4.644,
+        "p95": 3.959,
+        "maximum": 2983.676
+      },
+      "paint_ms": {
+        "mean": 5.127,
+        "p95": 9.449,
+        "maximum": 33.379
+      },
+      "schedule_to_ready_ms": {
+        "mean": 7.228,
+        "p95": 10.685,
+        "maximum": 3008.774
+      },
+      "j6": {
+        "acknowledged": 3413,
+        "busy": 0,
+        "flip_hz": 56.88,
+        "underflows": 0,
+        "format_errors": 0
+      },
+      "feedback": {
+        "correct": 26
+      },
+      "key_down": {
+        "2/C4": 19,
+        "3/D4": 9
+      },
+      "height_mm": {
+        "index": [
+          -1.8536958281136116,
+          47.68261035420001
+        ],
+        "middle": [
+          -4.291328878933161,
+          45.02758635022986
+        ]
+      }
+    },
+    "vision": {
+      "frames": 3984,
+      "mode": "dual",
+      "elapsed_s": 62.8971,
+      "unique_hz": 63.342,
+      "gaps": 50,
+      "duplicates": 0,
+      "first": 71603,
+      "last": 75636,
+      "status": {
+        "both": 3968,
+        "partial": 12,
+        "waiting": 4
+      },
+      "complete": 3968,
+      "complete_hz": 63.087,
+      "finger_hz": {
+        "index": 63.278,
+        "middle": 63.087
+      },
+      "ms_p50_p95_p99": {
+        "arm_and_PL": [
+          8.746,
+          8.943,
+          9.079
+        ],
+        "match": [
+          4.441,
+          4.655,
+          5.001
+        ],
+        "publish": [
+          1.394,
+          1.583,
+          1.69
+        ],
+        "lease_to_output": [
+          14.599,
+          14.93,
+          15.546
+        ]
+      }
+    }
+  },
+  "session-v3": {
+    "teaching": {
+      "source": "live",
+      "wall_s": 30.0006,
+      "updates": 1919,
+      "both": 1918,
+      "update_hz": 63.965,
+      "paint_hz": 59.732,
+      "slots": 1800,
+      "painted": 1792,
+      "new_source_renders": 1790,
+      "skipped": 8,
+      "late": 7,
+      "completed": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        1
+      ],
+      "decode_step_ms": {
+        "mean": 3.802,
+        "p95": 3.923,
+        "maximum": 6.201
+      },
+      "paint_ms": {
+        "mean": 4.95,
+        "p95": 11.272,
+        "maximum": 33.177
+      },
+      "schedule_to_ready_ms": {
+        "mean": 6.199,
+        "p95": 12.352,
+        "maximum": 34.293
+      },
+      "j6": {
+        "acknowledged": 1778,
+        "busy": 14,
+        "flip_hz": 59.27,
+        "underflows": 0,
+        "format_errors": 0
+      },
+      "feedback": {
+        "correct": 22
+      },
+      "key_down": {
+        "2/C4": 15,
+        "3/D4": 7
+      },
+      "height_mm": {
+        "index": [
+          -1.9609674167173665,
+          37.124941444176216
+        ],
+        "middle": [
+          -4.343795653177851,
+          32.81367196032168
+        ]
+      }
+    },
+    "vision": {
+      "frames": 2096,
+      "mode": "dual",
+      "elapsed_s": 32.8806,
+      "unique_hz": 63.746,
+      "gaps": 12,
+      "duplicates": 0,
+      "first": 78698,
+      "last": 80805,
+      "status": {
+        "both": 2095,
+        "partial": 1
+      },
+      "complete": 2095,
+      "complete_hz": 63.715,
+      "finger_hz": {
+        "index": 63.746,
+        "middle": 63.715
+      },
+      "ms_p50_p95_p99": {
+        "arm_and_PL": [
+          8.754,
+          8.963,
+          9.101
+        ],
+        "match": [
+          4.262,
+          4.558,
+          4.775
+        ],
+        "publish": [
+          1.385,
+          1.568,
+          1.683
+        ],
+        "lease_to_output": [
+          14.42,
+          14.89,
+          15.339
+        ]
+      }
+    }
+  }
+}

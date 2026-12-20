@@ -2,11 +2,11 @@
 
 [设计与交接文档](../../handoff/PIANO_MOTION_PROJECT.md) · [视觉基线](../../integration/VGA60_PCLK.md) · [输入协议](../../contracts/vga60_joints.md) · [打印练习纸](output/pdf/PianoMotion-A4.pdf)
 
-目标板为 ACZ7015。第一轮已在板上用合成数据跑通 C4（食指）→ D4（中指）→ C4（食指）。音名和手指同时正确才前进。当前只做逐音练习，未接 HDMI、声音或计时打分。画面中的两只手分别表示示范和练习者，当前观测能力限于一只手的两根手指。
+目标板为 ACZ7015。第一轮已在板上用合成数据跑通 C4（食指）→ D4（中指）→ C4（食指）。音名和手指同时正确才前进。逐音练习已增加 [J6 联合位流、屏幕标定和实时教学入口](J6.md)，暂未接声音或计时打分。画面中的两只手分别表示示范和练习者，当前观测能力限于一只手的两根手指。
 
-![新版黑白键与双手，PC 离线 RGB565 错指示例](preview/keyboard.png)
+![J6 共用键盘和两只 Shadow Hand，RGB565 模拟演示](preview/concert.png)
 
-图中两手都落在 D4。左侧金色的 3 表示应使用中指，右侧青色的 2 表示模拟输入为食指。连续练习时按当前指腹的 X 和归一化键深移动练习手，食中两指各有一个弯曲角，掌部和其余手指由模型推断。
+金色半透明手标出目标音和指法。青色手分别跟随两枚指腹标记，2 代表食指，3 代表中指。掌部和其余手指由模型推断。[同屏版说明与实测范围](CONCERT.md)列出模型来源、离线资源生成和 J6 验证方式。旧的[分屏示例](preview/keyboard.png)保留用于对照。
 
 ## 新版纸键使用方法
 
@@ -16,11 +16,11 @@
 
 如要重绘练习纸，在开发电脑上安装 ReportLab 并运行 `python paper.py`。默认字体为 Windows 微软雅黑，可用环境变量 `PIANO_CJK` 指定兼容的中文 TrueType 字体。板端运行无需 ReportLab。
 
-**实测范围**　下文 ARM 数据来自[旧版七白键](preview/arm-wrong_finger.png)。该版在 ACZ7015 上连续 60 秒合成回放，处理了 3,840 条 64 Hz 输入，按时绘制 3,600 帧 1280×720 RGB565 画面。新版已在 PC 进行合成回放与模拟定位，尚未验证板端性能、实物纸键准确率或 HDMI 输出。
+**历史实测范围**　下文 ARM 数据来自[旧版七白键](preview/arm-wrong_finger.png)。该版在 ACZ7015 上连续 60 秒合成回放，处理了 3,840 条 64 Hz 输入，按时绘制 3,600 帧 1280×720 RGB565 画面。联合位流和实物纸键的早期测试另见 [J6 记录](J6.md)。同屏版数据单独列在 [CONCERT.md](CONCERT.md)。
 
 ## 复现板上测试
 
-使用普通用户。测试只访问本目录，无需 PYNQ、相机、网络、MuJoCo 或管理员权限。板上已验证 g++ 7.3、Python 3.6、NumPy 和 Pillow。绘图需要 DejaVu Sans。先进入本模块所在目录。独立测试包预置了由原始 JS 导出的 build/refs.jsonl。如果直接从 Git 检出，可在有 Node 的电脑上从本目录运行 `node reference.cjs > build/refs.jsonl` 后带到板上，先创建 build 目录。Linux 完整仓库中有 Node 时 make test 也会生成缺少的参考文件。
+使用普通用户。测试只访问本目录，无需 PYNQ、相机、网络、MuJoCo 或管理员权限。板上已验证 g++ 7.3、Python 3.6、NumPy、OpenCV 和 Pillow。绘图需要 DejaVu Sans。先进入本模块所在目录。独立测试包预置了由原始 JS 导出的 build/refs.jsonl。如果直接从 Git 检出，可在有 Node 的电脑上从本目录运行 `node reference.cjs > build/refs.jsonl` 后带到板上，先创建 build 目录。Linux 完整仓库中有 Node 时 make test 也会生成缺少的参考文件。
 
 ```sh
 make test
@@ -31,9 +31,9 @@ python3 -B evaluate.py build/demo.jsonl build/keys.demo.json build/truth.demo.cs
 python3 -B benchmark.py
 ```
 
-预期 31 项测试通过，包括局部绘制与整帧重画的 72 种像素对照。每轮 240 条模拟输入，正确、错指、错键、正确、正确五次落键，进度 3/3。评估程序检查五次实际落键，包含两次教学失误。benchmark.py 在 build 下生成 correct、wrong_finger、wrong_key 和 untracked 四张 PNG。练习程序默认跑四轮。最后一张图在计时结束后保存。可在开发电脑上用 Python 3.8+ 和 Node 执行 `python stage.py build/PianoMotion-ARM.zip`，生成含 JS 参考值的独立源码测试包，拒绝覆盖已有文件。
+同屏版共有 44 项测试，包括局部绘制与整帧重画的 72 种像素对照。每轮 240 条模拟输入，正确、错指、错键、正确、正确五次落键，进度 3/3。评估程序检查五次实际落键，包含两次教学失误。benchmark.py 在 build 下生成 correct、wrong_finger、wrong_key 和 untracked 四张 PNG。练习程序默认跑四轮。最后一张图在计时结束后保存。可在开发电脑上用 Python 3.8+ 和 Node 执行 `python stage.py build/PianoMotion-ARM.zip`，生成含 JS 参考值的独立源码测试包，拒绝覆盖已有文件。
 
-Windows 本地复测使用 MinGW、Node 和含 NumPy、Pillow 的 Python。用以下 PowerShell 命令替代 make test。后续把 python3 改成对应的 python。
+Windows 本地复测使用 MinGW、Node 和含 NumPy、OpenCV、Pillow 的 Python。用以下 PowerShell 命令替代 make test。后续把 python3 改成对应的 python。
 
 ```powershell
 New-Item -ItemType Directory -Force -Path build | Out-Null
@@ -58,7 +58,7 @@ python -B -m unittest -v test_piano test_paper test_screen
 | Pillow 切换提示 | 180 | 83.405 | 86.758 | 88.981 |
 | RGB565 切换提示 | 180 | 4.831 | 5.781 | 6.102 |
 
-[display565.py](display565.py) 启动时缓存字形、键面和反馈图块，本次准备耗时 815 ms。在每次绘图前只恢复上轮手掌和手指覆盖的矩形。[hand565.cpp](hand565.cpp) 按深度排序并直接写入普通进程内存。输出数组由下一帧复用，异步交给显示模块前需要独立的缓冲所有权。
+旧版分屏准备耗时 815 ms。同屏版 [display565.py](display565.py) 启动时准备常用示范姿势与按键反馈，[hand565.cpp](hand565.cpp) 合成 Shadow Hand，按扫描行恢复和复制受影响的区域。输出数组由下一帧复用，异步交给显示模块前需要独立的缓冲所有权。
 
 [practice.py](practice.py) 在同一线程中按两个时钟分别调度输入和绘制，处理每条模拟观测，过载时跳过过期绘图时隙。60 秒回放使用 16 轮练习，每轮刻意安排 15 帧单指缺失。3,840 条中 3,600 条双指完整。单独统计绘图时隙，3,600 个时隙均消费了更新的输入，跳过 0，超期 0。新输入可能产生相同画面。解码和更新 P95 为 1.252 ms，绘图 P95 为 3.501 ms，从计划绘制时刻至内存画面就绪 P95 为 4.427 ms，最长 13.867 ms。超期定义为用时超过一个 60 Hz 周期。未测相机曝光、视觉并发、视频扫描输出和接触至显示延迟。
 
@@ -72,7 +72,7 @@ python -B -m unittest -v test_piano test_paper test_screen
 ## 下一次实物验证
 
 1. A4 纵向 100% 打印，核对 100 mm 标尺和键盘总宽、深度。标称 168×120 mm。平铺固定，保持 A 在画面左下、D 在左上。建议先试 48～52 cm，让两眼都看到全部圆环，确认贴纸尺寸仍适合原检测器。拍一对同帧、无遮挡、未经裁切或缩放的 640×480 原图，按硬件 R、L 分开。相机相对位置或焦距改变后先复核双目标定。
-2. 电脑上用 OpenCV 运行下方 locate.py。四角 A、B、C、D 拟合刚体变换。E、F 用于识别布局和检验残差，不参与刚体拟合。原点为左近角，X 向右、Y 向远、Z 向上。键盘移动后重做定位。只有真实打印、测过实际尺寸和真实双目图才使用 --measured。请把命令中的 168 和 120 换成实测值。
+2. 电脑上用 OpenCV 运行下方 locate.py。四角 A、B、C、D 拟合刚体变换。E、F 用于识别布局和检验残差，不参与刚体拟合。原点为左近角，X 向右、Y 向远、Z 向上。离线流程中键盘移动后重做定位。使用橙贴的 J6 同屏练习支持[移开手后自动重定位](CONCERT.md#挪纸和遮挡)。只有真实打印、测过实际尺寸和真实双目图才使用 --measured。请把命令中的 168 和 120 换成实测值。
 3. 按近端到远端给食指贴红绿蓝、中指贴蓝红绿。按板卡与恢复一节录制四段单独的静止样本，放在 build/takes 下，分别命名 index_touch.jsonl、index_hover.jsonl、middle_touch.jsonl、middle_hover.jsonl。每指每状态至少 10 个独立源帧。建议多次落指，覆盖不同键位和姿态。--forward 的两个参数为食指、中指末端贴纸沿指方向至指腹的偏移毫米数，需要实测。示例使用 shell 变量。
 4. [calibrate.py](calibrate.py) 以触纸高度中位数为零，检查轻触 P95 和悬空 P05 的间距，据此分别设置按下和抬起阈值。默认键缝余量 2 mm、超时 80 ms、平面残差上限和触悬分离下限各 3 mm，均为初始参数。若分布重叠则先检查佩戴和重建。禁止将模拟数据标为 measured。
 5. 用新录制的 take01 做离线检查。在线试验需视觉进程已在发布。练习程序只读同板最近 50 ms 的消息，拒绝合成标定。原始事件层可在另一指缺失时处理有效指，逐音教学层在双指不全时暂停，重获后要求两指先抬起。两指同时落下不推进单音曲谱。
@@ -107,12 +107,6 @@ python3 -B evaluate.py build/take01.jsonl build/keys.real.json truth.csv --toler
 
 如果悬空和触纸仍无法分离，或独立测试未达到 95% 目标，再评估触点或 MIDI 琴键。
 
-## 后续 HDMI 集成
+## HDMI 联合版本
 
-已补入 [720p60 输出 RTL、VDMA 驱动、仿真与 AB30 独立板测参考](../vision/vivado/hdmi/README.md)。只复用显示时优先看 `display_lite/hdmi_720p_lite.v` 与 `ab30/start_diagnostic_hdmi.py` 的扫描输出部分。AB30 使用另一套位流，不能在 PCLK 动捕运行时启动。当前钢琴应用仍只写 ARM 内存。
-
-沿用 [视觉工程](../vision/vivado/vga60/build.tcl) 的 PL 采集和色块处理。三角重建和逐指角度保留在 ARM。三点可提供两段方向和一个无符号弯曲角，无法独立解出掌姿和每个关节。旧几何 IP 的参数与本轮标定不一致。
-
-- 现有 GP0 控制时钟 100 MHz，HP0 为 64 位采集路径。控制地址已用 0x43000000、0x41200000、0x40400000、0x43C20000、0x43C40000、0x43C60000。采集预留 0x1E000000 至 0x1EFFFFFF。旧 hdmi_helper.py 会重用采集 VDMA 和缓冲区，不能直接运行。新通道需单独验证 AXI 地址和连续内存分配。可评估 HP1，避免与采集共用固定地址。
-- [旧 HDMI 约束](../vision/vivado/constraints/hdmi.xdc) 与相机引脚按封装脚编号初查无重号。须再复核板级复用、电压和方向。16 位视频数据，M1 像素时钟、P6 DE、N1 HS、P1 VS、P5 BL，J3/K2 为 I²C。核对 PS I²C1 EMIO 和 SIL9022A 配置。720p60 像素时钟 74.25 MHz，控制、采集与显示分开同步复位，完整帧在消隐期切换。
-- RGB565 双缓冲需 3,686,400 字节，单读可见像素约 110.6 MB/s。若逐帧重写还须另计写带宽和总线开销。原视觉实现余量为 18,521 LUT、61,434 FF、96 DSP、30.5 BRAM36，原建立和保持裕量分别为 +0.870 ns 和 +0.053 ns。新增逻辑尚未综合。纸键通过后优先测试 ARM 提交命令、PL 逐行合成的混合方案，重新布局布线并验证欠流、跨时钟域和时序。
+详见 [J6 上板步骤与数据路径](J6.md)。原视觉位流及 AB30 仍可独立使用。显示与动捕并行时应使用专用联合包，不得同时运行两套位流的初始化脚本。

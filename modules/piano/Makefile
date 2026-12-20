@@ -1,5 +1,8 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++11 -O2 -Wall -Wextra -pedantic
+ifeq ($(shell uname -m),armv7l)
+CXXFLAGS += -mcpu=cortex-a9 -mfpu=neon -fno-strict-aliasing
+endif
 build/libpiano.so: core.cpp hand565.cpp
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) -fPIC -shared $^ -o $@

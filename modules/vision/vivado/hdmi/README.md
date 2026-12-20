@@ -2,7 +2,7 @@
 
 **先选用途。** 只接钢琴画面时，先看 [720p 输出 RTL](display_lite/hdmi_720p_lite.v)、[状态跨时钟同步](display_lite/hdmi_status_cdc.v)、[引脚约束](../constraints/hdmi.xdc) 和 [彩条程序](ab30/start_diagnostic_hdmi.py)。如只需离线复核，运行 `python -B verify.py`。冷启动测试显示器才需要 AB30 位流。
 
-**禁止在 PCLK 动捕运行时启动 AB30 脚本。** 本目录保留独立显示参考设计，未改动 [PCLK 版本](../vga60/pclk/README.md) 的位流、校验或板端采集。当前 PCLK 不含这些显示外设。[钢琴应用](../../../piano/README.md) 的 RGB565 输出仍在 ARM 内存中。视觉、钢琴和 HDMI 并行运行需要另做统一设计。
+**禁止在 PCLK 动捕运行时启动 AB30 脚本。** 本目录保留独立显示参考设计，未改动 [PCLK 版本](../vga60/pclk/README.md) 的位流、校验或板端采集。原 PCLK 不含显示外设。需要同时运行钢琴教学和动捕，请按 [J6 联合版说明](../../../piano/J6.md) 生成独立位流，使用 [piano_j6.tcl](piano_j6.tcl) 的专用 MM2S。
 
 ## 接线与数据路径
 

@@ -4,9 +4,9 @@
 
 [ACZ7015 HDMI 显示参考与离线验证](modules/vision/vivado/hdmi/README.md) · 含 720p60 RTL、独立 AB30 板测和历史显示方案。AB30 与当前 PCLK 动捕使用不同位流。
 
-[运行与实物测试步骤](modules/piano/README.md) · [项目方案](handoff/PIANO_MOTION_PROJECT.md) · [A4 黑白键练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [新版键盘离线预览](modules/piano/preview/keyboard.png)
+[同屏双手与纸面定位](modules/piano/CONCERT.md) · [J6 打包和实测](modules/piano/J6.md) · [离线开发](modules/piano/README.md) · [A4 黑白键练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [画面预览](modules/piano/preview/concert.png)
 
-新版纸面和屏幕共用七白五黑布局。旧版七白键曾在 ACZ7015 上用 64 Hz 模拟输入回放 60 秒，完成 3,600 次 720p RGB565 内存绘图。新版尚待板测和真实纸键、HDMI 联测。首次复现可先运行模块内的离线测试，无需加载位流或重启。
+本分支在 ACZ7015 上将 PCLK 双目视觉接入 J6 钢琴教学。金色示范手与青色动捕手共用一架七白五黑键盘。可用模拟数据离线开发，首次复现无需连接板卡。橙贴版增加了移开手后自动重定位的实验功能。最近一次实弹因双路相机 FIFO 溢出提前中断，详见[待验证项](modules/piano/J6.md#同屏版实弹与待验证项)。原视觉基线和独立 AB30 均保留。
 
 ## 接手双指动捕
 

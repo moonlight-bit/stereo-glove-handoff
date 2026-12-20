@@ -20,12 +20,12 @@ from vga_match import SparseGeometry
 SHEET=np.float32(TARGETS)
 
 
-def peaks(gray):
+def peaks(gray,min_score=.62,radii=None):
     """Scale-space ring/cross correlation. Refine each peak in both axes."""
     if gray.shape!=(480,640) or gray.dtype!=np.uint8:
         raise ValueError('Expected 640 x 480 grayscale source')
     candidates=[]
-    for rad in np.arange(4.5,8.51,.5):
+    for rad in (np.arange(4.5,8.51,.5) if radii is None else radii):
         half=int(math.ceil(1.4*rad))
         u=np.arange(-half,half+1)/rad
         x,y=np.meshgrid(u,u)
@@ -34,7 +34,7 @@ def peaks(gray):
         model=np.uint8(255*(1.-np.maximum(ring,cross)))
         corr=cv2.matchTemplate(gray,model,cv2.TM_CCOEFF_NORMED)
         # Letters next to the keyboard can also produce weak ring responses.
-        maxima=(corr>.62)&(corr==cv2.dilate(corr,np.ones((5,5),np.uint8)))
+        maxima=(corr>min_score)&(corr==cv2.dilate(corr,np.ones((5,5),np.uint8)))
         for j,i in zip(*np.nonzero(maxima)):
             if min(i,j,corr.shape[1]-1-i,corr.shape[0]-1-j)<1:continue
             c=corr[j,i]
@@ -51,8 +51,8 @@ def peaks(gray):
     return picks
 
 
-def identify(gray):
-    picks=peaks(gray)
+def identify(gray,min_score=.62):
+    picks=peaks(gray,min_score)
     if len(picks)<6:
         raise ValueError('Expected six visible circular targets, found %d'%len(picks))
     xy=np.float32([pt[1:] for pt in picks])
@@ -81,7 +81,7 @@ def identify(gray):
     return xy[found[0]].astype(float).tolist()
 
 
-def reconstruct(right,left,geo,width,depth,tolerance,source):
+def reconstruct(right,left,geo,width,depth,tolerance,source,sensor_flip_y=False):
     """Keep coordinates in first-eye optical millimetres, as in vga_joints."""
     views=[]
     for i,points in enumerate((right,left)):
@@ -99,7 +99,7 @@ def reconstruct(right,left,geo,width,depth,tolerance,source):
     truth=np.column_stack((SHEET[4:]*[width/168.,depth/120.],np.zeros(2)))
     doc=dict(source=source,key_mm=width/7.,depth_mm=depth,max_fit_error_mm=tolerance,
              corners_camera_mm=xyz[:4],check_camera_mm=xyz[4:],check_keyboard_mm=truth.tolist(),
-             targets_px={'R':right,'L':left})
+             targets_px={'R':right,'L':left},sensor_flip_y=sensor_flip_y)
     doc['plane']=fit_plane(doc)
     return doc
 
