@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from calibrate import fit_plane
 from piano import BASE
+from key_layout import TARGETS
 
 ROOT=BASE.parents[1]
 DEFAULT=ROOT/'handoff/calibration/stereo_vga5.npz'
@@ -16,7 +17,7 @@ sys.path.insert(0,str(ROOT/'modules/vision/vivado/vga60/runtime'))
 from vga_match import SparseGeometry
 
 # A..D define the drawing frame. E and F never enter the plane fit.
-SHEET=np.float32([[0,0],[168,0],[168,120],[0,120],[24,70],[144,60]])
+SHEET=np.float32(TARGETS)
 
 
 def peaks(gray):

@@ -3,7 +3,9 @@ from functools import lru_cache
 import time
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont,ImageColor
-from piano import fk, Engine,Lesson,BASE,KEYS,load,NAMES
+from piano import fk, Engine,Lesson,BASE,load,NAMES
+from key_layout import (WHITE, BLACK, BLACK_CENTERS, BLACK_WIDTH, BLACK_FRONT,
+                        PITCH, DEPTH, aim, tail_center)
 
 INK='#0b1423'
 PANEL='#13243a'
@@ -14,6 +16,14 @@ TEAL='#46e0cf'
 RED='#ff8577'
 GREEN='#75e8a8'
 STEEL='#5f7a98'
+KEY_W, KEY_H, KEY_TOP = 76, 200, 275
+KEY_SPAN = KEY_W*len(WHITE)
+IVORY = '#f4f3ec'
+
+
+def key_target(note):
+    x,y=aim(note)
+    return round(x*KEY_W/PITCH), KEY_TOP+round((1-y/DEPTH)*KEY_H)
 
 @lru_cache(maxsize=32)
 def font(size,bold):
@@ -88,6 +98,43 @@ def hand(d,points,active,tint,visible):
     txt(d,x,y-13,str(active),20,INK,True,.5)
 
 
+def keybed(note=None,mark=None):
+    """One octave, seen from the player's side. Used by both drawing paths."""
+    im=Image.new('RGB',(KEY_SPAN,KEY_H+7),INK)
+    d=ImageDraw.Draw(im)
+    for i,key in enumerate(WHITE):
+        x=i*KEY_W
+        lit=key==note
+        face=mark if lit else IVORY
+        d.rectangle((x+1,0,x+KEY_W-2,KEY_H+5),fill='#98a7b6' if not lit else '#637489')
+        d.rectangle((x+1,0,x+KEY_W-2,KEY_H-1),fill=face)
+        d.line((x+2,0,x+2,KEY_H-3),fill='#ffffff')
+        d.line((x+KEY_W-3,0,x+KEY_W-3,KEY_H-1),fill='#b3bbc1')
+        d.line((x+3,KEY_H-2,x+KEY_W-4,KEY_H-2),fill='#ffffff')
+        d.rectangle((x+1,0,x+KEY_W-2,5),fill='#b7c1c8' if not lit else face)
+        # The rear name stays clear of the fingertip on the white key front.
+        txt(d,round(tail_center(i)*KEY_W/PITCH),18,key,16,INK,True,.5)
+        u,v=key_target(key)
+        d.rectangle((u-7,v-KEY_TOP-1,u+7,v-KEY_TOP+1),fill='#90a0ab' if not lit else INK)
+    bottom=round((1-BLACK_FRONT/DEPTH)*KEY_H)
+    half=BLACK_WIDTH*KEY_W/(2*PITCH)
+    for key,mm in zip(BLACK,BLACK_CENTERS):
+        x=mm*KEY_W/PITCH
+        a,b=round(x-half),round(x+half)-1
+        lit=note==key
+        d.rectangle((a+2,0,b+3,bottom+3),fill='#73818a')
+        d.rectangle((a,0,b,bottom-1),fill='#070c14')
+        d.rectangle((a+2,1,b-2,bottom-11),fill=mark if lit else '#18202c')
+        if not lit:
+            for j,shade in enumerate(('#35404c','#303a46','#2a3441','#252f3b','#202a36','#1c2530')):
+                d.rectangle((a+4+j*5,2,b-4,bottom-12),fill=shade)
+        d.line((a+3,2,a+3,bottom-12),fill='#ffffff' if lit else '#516176')
+        d.polygon([(a+2,bottom-10),(b-2,bottom-10),(b-6,bottom-4),(a+6,bottom-4)],
+                  fill=mark if lit else '#344258')
+        d.line((a+4,bottom-11,b-4,bottom-11),fill='#8896a3')
+    return im
+
+
 def panel(im,x,label,note,finger,tint,mark):
     d=ImageDraw.Draw(im)
     d.rectangle((x,211,x+578,643),fill=PANEL)
@@ -95,12 +142,7 @@ def panel(im,x,label,note,finger,tint,mark):
     txt(d,x+22,231,label,17,tint)
     summary='{}    /    {}'.format(note,'INDEX  2' if finger==2 else 'MIDDLE  3') if finger else 'NO SCORE'
     txt(d,x+556,226,summary,21,TEXT,True,1)
-    for k,desc in enumerate(KEYS):
-        a=x+23+k*76
-        c=mark if desc==note else '#d6e3ee'
-        d.rectangle((a,281,a+71,478),fill='#819bb5')
-        d.rectangle((a,281,a+71,471),fill=c)
-        txt(d,a+36,296,desc,20,'#1c3143',True,.5)
+    im.paste(keybed(note,mark),(x+23,KEY_TOP))
     if not finger:
         txt(d,x+289,538,'Waiting for a fresh observation',20,MUTED,False,.5)
 
@@ -109,8 +151,9 @@ def pose(x,note,finger,angles):
     bends=[.015,.22,.23,.31,.32]
     _,p=fk(bends,angles)
     anchor=p[4*finger]
-    return [(int(x+59+KEYS.index(note)*76+(u-anchor[0])*1.52),
-             int(362+(v-anchor[1])*1.52),depth) for u,v,depth in p]
+    tx,ty=key_target(note)
+    return [(round(x+23+tx+(u-anchor[0])*1.15),
+             round(ty+(v-anchor[1])*1.15),depth) for u,v,depth in p]
 
 
 def backdrop(code,goal_note,gf,note,finger,pos):

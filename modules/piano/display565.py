@@ -2,8 +2,10 @@
 import ctypes as ct
 import numpy as np
 from PIL import Image, ImageDraw
-from piano import lib, KEYS, D, I
-from teaching_view import txt, INK, PANEL, GOLD, TEAL, GREEN, RED, MUTED, TEXT
+from piano import lib, D, I
+from key_layout import NOTES, WHITE
+from teaching_view import (txt, INK, PANEL, GOLD, TEAL, GREEN, RED, MUTED, TEXT,
+                           keybed, key_target, KEY_W, KEY_TOP, KEY_H)
 
 W,H=1280,720
 U16=ct.POINTER(ct.c_uint16)
@@ -18,7 +20,6 @@ MESSAGES={
     'untracked': ('Tracking paused','Lift both fingers to resume. No score for missing data.',MUTED),
     'done': ('Exercise complete','You played every note with the requested finger.',GREEN),
 }
-WHITE='#d6e3ee'
 
 
 def pack(im):
@@ -49,11 +50,8 @@ def stock(source):
         d.rectangle((x,211,x+578,643),fill=PANEL)
         d.rectangle((x,211,x+578,214),fill=tint)
         txt(d,x+22,231,name,17,tint)
-        for i in range(7):
-            a=x+23+76*i
-            d.rectangle((a,281,a+71,478),fill='#819bb5')
     txt(d,48,667,'2   Index      3   Middle',16,TEXT)
-    txt(d,1231,667,'Guided practice      /      Seven white keys',16,MUTED,False,1)
+    txt(d,1231,667,'Guided practice      /      C4 - B4',16,MUTED,False,1)
     return pack(im)
 
 
@@ -74,15 +72,24 @@ class Screen:
             txt(d,0,5,head,35,color)
             txt(d,2,61,sub,20,TEXT,False)
             self.banner[status]=pack(im)
-        self.key={(note,c):label(72,191,note,20,'#1c3143',c,36,15,.5)
-                  for note in KEYS for c in (WHITE,GOLD,RED,GREEN)}
+        # A black key straddles two columns. Precompose both halves, retaining
+        # only changed tiles, so switching highlights leaves no stale pixels.
+        def columns(image):
+            return np.hsplit(pack(image),len(WHITE))
+        neutral=columns(keybed())
+        self.keys={None:neutral}
+        for note in NOTES:
+            for color in (GOLD,RED,GREEN):
+                lit=columns(keybed(note,color))
+                self.keys[note,color]=[a if np.array_equal(a,b) else b.copy()
+                                       for a,b in zip(neutral,lit)]
         self.chip={(note,c):label(106,60,note,24,MUTED if c==PANEL else INK,c,53,13,.5)
-                   for note in KEYS for c in (TEAL,GOLD,PANEL)}
+                   for note in NOTES for c in (TEAL,GOLD,PANEL)}
         self.chip[None,PANEL]=label(106,60,'',18,MUTED,INK,0,0)
         self.badge={(i,f):label(18,24,str(f),19,INK,c,9,0,.5)
                     for i,c in enumerate((GOLD,TEAL)) for f in (2,3)}
         self.name={(note,f):label(270,43,note+'   /   '+desc,21,TEXT,PANEL,268,5,1)
-                   for note in KEYS for f,desc in ((2,'INDEX  2'),(3,'MIDDLE  3'))}
+                   for note in NOTES for f,desc in ((2,'INDEX  2'),(3,'MIDDLE  3'))}
         for tag in ('NO SCORE','HOVER','FINISHED'):
             self.name[tag]=label(270,43,tag,19,MUTED,PANEL,268,7,1)
 
@@ -120,18 +127,21 @@ class Screen:
         if code=='done':right='FINISHED'
         self.stamp(336,221,self.name[left])
         self.stamp(942,221,self.name[right])
-        for i,k in enumerate(KEYS):
-            self.stamp(71+i*76,281,self.key[k,GOLD if k==target and code!='done' else WHITE])
-            color=(GREEN if code=='correct' else RED) if k==note else WHITE
-            self.stamp(677+i*76,281,self.key[k,color])
+        goal_key=(target,GOLD) if code!='done' else None
+        player_key=(note,GREEN if code=='correct' else RED) if note else None
+        for origin,selection in ((71,goal_key),(677,player_key)):
+            for i,tile in enumerate(self.keys[selection]):
+                self.stamp(origin+i*KEY_W,KEY_TOP,tile)
         if code!='done':
-            self.hand(0,gf,107+KEYS.index(target)*76,366,(27. if gf==2 else 0.,27. if gf==3 else 0.))
+            x,y=key_target(target)
+            self.hand(0,gf,71+x,y,(27. if gf==2 else 0.,27. if gf==3 else 0.))
         if code not in ('untracked','release','done') and visible=={2,3}:
             active=f or gf
             if anchor is None:
-                x,y=713+76*KEYS.index(note or target),366
+                dx,y=key_target(note or target)
+                x=677+dx
             else:
-                x=round(677+76*max(0.,min(7.,anchor[0])))
-                y=round(400-56*max(0.,min(1.,anchor[1])))
+                x=round(677+KEY_W*max(0.,min(len(WHITE),anchor[0])))
+                y=KEY_TOP+round(KEY_H*(1.-max(0.,min(1.,anchor[1]))))
             self.hand(1,active,x,y,angles)
         return self.pixels

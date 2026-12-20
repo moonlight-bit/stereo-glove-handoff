@@ -4,7 +4,9 @@ import numpy as np
 from calibrate import fit
 from display565 import Screen
 from fixtures import demo, row, samples
-from piano import BASE, KEYS, load
+from piano import BASE, load
+from key_layout import NOTES, WHITE, aim, DEPTH, PITCH
+from teaching_view import key_target, KEY_W, KEY_TOP, KEY_H, keybed, GOLD
 from practice import Practice, run
 
 
@@ -62,14 +64,14 @@ class Teaching(unittest.TestCase):
         self.assertEqual(screen.pixels.dtype,np.dtype('uint16'))
         self.assertEqual(screen.pixels.shape,(720,1280))
         cases=[]
-        for i,k in enumerate(KEYS):
+        for i,k in enumerate(NOTES):
             f=2+i%2
             goal={'note':k,'finger':f}
-            hit={'note':KEYS[6-i],'finger':5-f}
+            hit={'note':NOTES[-1-i],'finger':5-f}
             for status in ['correct','wrong_finger','wrong_key','ready','untracked','done']:
                 t=hit if status.startswith('wrong') else goal if status=='correct' else {}
-                state=(status,goal,t,[i*30.,180.-i*30],{2,3},i%4)
-                cases.append((state,(i*1.25,1.-i*.25)))
+                state=(status,goal,t,[i*15.,180.-i*15],{2,3},i%4)
+                cases.append((state,(i*.75,1.-i*.125)))
         for state,pt in cases:
             full.layers.clear()
             full.damage.clear()
@@ -78,6 +80,23 @@ class Teaching(unittest.TestCase):
             incremental=screen.paint(state,pt)
             reference=full.paint(state,pt)
             self.assertTrue(np.array_equal(incremental,reference),repr(state))
+
+    def test_fingertip_on_highlight_and_physical_anchor(self):
+        screen=Screen(self.score)
+        for note in NOTES:
+            u,v=key_target(note)
+            color=keybed(note,GOLD).getpixel((u,v-KEY_TOP-6))
+            self.assertEqual(color,(255,203,100),note)
+            goal=dict(note=note,finger=2)
+            state=('correct',goal,goal,[25.,10.],{2,3},0)
+            ref=screen.paint(state).copy()
+            x,y=aim(note)
+            self.assertTrue(np.array_equal(ref,screen.paint(state,(x/PITCH,y/DEPTH))),note)
+
+    def test_black_groups(self):
+        bed=keybed()
+        seams=[i for i in range(1,len(WHITE)) if bed.getpixel((KEY_W*i+6,KEY_H//3))[0]<100]
+        self.assertEqual(seams,[1,2,4,5,6])
 
 if __name__=='__main__':
     unittest.main()

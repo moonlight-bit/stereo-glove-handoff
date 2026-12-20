@@ -6,6 +6,7 @@ from piano import BASE,Engine,Lesson,fk,load
 from fixtures import row,demo,samples
 from calibrate import fit
 from observe import fresh,newer
+from key_layout import NOTES, aim, BLACK_CENTERS
 
 
 class Piano(unittest.TestCase):
@@ -15,6 +16,45 @@ class Piano(unittest.TestCase):
 
     def feed(self,*rows):
         return [(p['kind'],p['finger'],p['note']) for r in rows for p in self.e.step(r)]
+
+    @staticmethod
+    def at(i,x,y,height=0):
+        obs=row(i,(x,height))
+        for p in obs['xyz_mm']['index']:
+            p[1]+=50-y
+        return obs
+
+    def test_all_printed_notes(self):
+        score=Lesson({'notes':[{'note':n,'finger':2} for n in NOTES]})
+        for i,note in enumerate(NOTES):
+            x,y=aim(note)
+            self.e.step(row(2*i))
+            events=self.e.step(self.at(2*i+1,x,y))
+            self.assertEqual(len(events),1)
+            self.assertEqual(events[0]['note'],note)
+            self.assertEqual(score.judge(events[0]),'correct')
+        self.assertIsNone(score.target)
+
+    def test_black_edges_consume_stroke(self):
+        # Black sides, front edge and the white seam below the short key.
+        for i,(x,y) in enumerate([(17,80),(31,80),(23,48),(23,50),(24,28)]):
+            t=3*i
+            self.assertFalse(self.feed(row(t),self.at(t+1,x,y),self.at(t+2,36,30)))
+        self.assertEqual(self.feed(row(15),self.at(16,23,80),self.at(17,12,30),row(18)),
+                         [('on',2,'C#4'),('off',2,'C#4')])
+
+    def test_white_tails_and_front(self):
+        for i,(x,y,note) in enumerate([(19,30,'C4'),(19,80,'C#4'),(29,30,'D4'),
+                                      (36,90,'D4'),(69,80,'E4'),(75,80,'F4')]):
+            events=self.feed(row(2*i),self.at(2*i+1,x,y))
+            self.assertEqual(events[-1],('on',2,note))
+
+    def test_measured_scale(self):
+        self.e=Engine(dict(self.c,key_mm=21.6,depth_mm=132.))
+        for i,x in enumerate(BLACK_CENTERS):
+            self.assertEqual(self.feed(row(2*i),self.at(2*i+1,.9*x,85))[-1],
+                             ('on',2,NOTES[7+i]))
+        self.assertEqual(self.feed(row(10),self.at(11,20,52)),[('off',2,'A#4')])
 
     def test_reference(self):
         mm=px=0.

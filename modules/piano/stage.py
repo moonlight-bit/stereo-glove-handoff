@@ -9,11 +9,11 @@ import zipfile
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
 HAND=Path('modules/vision/vivado/optimized_xyz/software/marker_ingress_v2')
-FILES="""Makefile core.cpp hand565.cpp piano.py observe.py exercise.json
+FILES="""Makefile core.cpp hand565.cpp piano.py key_layout.py observe.py exercise.json
 fixtures.py practice.py display565.py teaching_view.py benchmark.py calibrate.py
 locate.py check_sheet.py evaluate.py paper.py reference.cjs stage.py
 test_piano.py test_screen.py test_paper.py README.md
-preview/arm-wrong_finger.png output/pdf/PianoMotion-A4.pdf""".split()
+preview/arm-wrong_finger.png preview/keyboard.png output/pdf/PianoMotion-A4.pdf""".split()
 SHARED="""handoff/PIANO_MOTION_PROJECT.md handoff/calibration/stereo_vga5.npz
 contracts/vga60_joints.md modules/vision/vivado/vga60/runtime/vga_match.py""".split()
 

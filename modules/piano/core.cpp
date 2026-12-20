@@ -82,9 +82,28 @@ struct Contact {
 };
 extern "C" int contact_bytes() {return sizeof(Contact);}
 extern "C" void init_contact(Contact *s) {*s=Contact{};}
-extern "C" int contact_step(Contact *s, double now, const double *p, const double *cfg,
-                            int *key) {
-    // cfg: width, depth, seam margin, down, up, timeout (seconds).
+// White key tails narrow where the five black keys overlap. Leave the same
+// uncertainty band on both sides of each edge, including the black key front.
+static int strike(double x, double y, const double *cfg) {
+    const double w=cfg[0], margin=cfg[2], front=cfg[6], half=cfg[7];
+    if(x<0 || x>=7*w || y<0 || y>cfg[1]) return -1;
+    if(y>=front-margin) {
+        for(int i=0;i<5;++i) {
+            const double delta=std::abs(x-cfg[8+i]);
+            if(delta<=half+margin)
+                return y>front+margin && delta<half-margin ? 7+i : -1;
+        }
+    }
+    const int n=int(x/w);
+    const double local=x-w*n;
+    return local>margin && local<w-margin ? n : -1;
+}
+
+// Distinct symbol so a stale seven-key library cannot silently score a new sheet.
+extern "C" int contact_step12(Contact *s, double now, const double *p, const double *cfg,
+                              int *key) {
+    // cfg: width, depth, seam margin, down, up, timeout (seconds),
+    // black front, half-width and five centres, all measured in mm.
     *key=s->key;
     if (s->valid && now-s->last>cfg[5]) {
         *s=Contact{};
@@ -102,10 +121,9 @@ extern "C" int contact_step(Contact *s, double now, const double *p, const doubl
     } else if(p[2]<=cfg[3] && s->key<0) {
         bool ready=s->armed;
         s->armed=0;
-        if(!ready || !downwards || p[0]<0 || p[0]>=7*cfg[0] || p[1]<0 || p[1]>cfg[1]) return 0;
-        const int n=int(p[0]/cfg[0]);
-        const double x=p[0]-cfg[0]*n;
-        if (x<=cfg[2] || x>=cfg[0]-cfg[2]) return 0;
+        if(!ready || !downwards) return 0;
+        const int n=strike(p[0],p[1],cfg);
+        if(n<0) return 0;
         s->key=n; *key=n; return 1;
     }
     return 0;

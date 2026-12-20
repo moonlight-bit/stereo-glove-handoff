@@ -6,7 +6,8 @@ import json
 import math
 from pathlib import Path
 
-from piano import KEYS,Engine,load,unpack
+from piano import Engine,load,unpack
+from key_layout import NOTES
 
 
 def match_times(reference,prediction,tolerance):
@@ -44,7 +45,7 @@ def compare(truth,hits,tolerance_ms,offset_ms=0):
     def times(events,offset):
         t=[]
         for e in events:
-            if e['note'] not in KEYS or str(e['finger']) not in ('2','3'):
+            if e['note'] not in NOTES or str(e['finger']) not in ('2','3'):
                 raise ValueError('Expected note C4..B4 and finger 2 or 3')
             t.append(round(1000*(float(e['time_ms'])+offset)))
         if t!=sorted(t):raise ValueError('Events must be in chronological order')

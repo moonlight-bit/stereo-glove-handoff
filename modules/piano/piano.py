@@ -8,10 +8,10 @@ from pathlib import Path
 import sys
 import time
 from observe import SOURCE, fresh, later
+from key_layout import NOTES, WHITE as KEYS, black_geometry
 
 BASE = Path(__file__).resolve().parent
 NAMES = ('index', 'middle')
-KEYS = ('C4','D4','E4','F4','G4','A4','B4')
 IDENTITY = ((1,0,0),(0,1,0),(0,0,1))
 D, I = ct.c_double, ct.c_int
 P = ct.POINTER(D)
@@ -21,7 +21,7 @@ lib.hand_fk.restype = None
 lib.pad_point.argtypes = [P,P,P,D,D,P]
 lib.init_contact.argtypes = [ct.c_void_p]
 lib.init_contact.restype = None
-lib.contact_step.argtypes = [ct.c_void_p,D,P,P,ct.POINTER(I)]
+lib.contact_step12.argtypes = [ct.c_void_p,D,P,P,ct.POINTER(I)]
 
 
 def load(path):
@@ -59,7 +59,8 @@ class Engine:
         self.origin=array(cal['origin_mm'],3)
         self.geometry=array([cal[k] for k in ('key_mm','depth_mm','margin_mm')],3)
         w,d,m=self.geometry
-        if not (0<=m<w*.5 and d>0):
+        black=black_geometry(w,d)
+        if not (0<=m<black[1] and d>0):
             raise ValueError('Invalid keyboard dimensions')
         a,b,c=cal['axes']
         if any(abs(sum(x*y for x,y in zip(v,u))-float(i==j))>1e-5
@@ -72,7 +73,7 @@ class Engine:
         for k in NAMES:
             f=cal['fingers'][k]
             self.offset[k]=array([f['forward_mm'],f['pad_mm']],2)
-            self.cfg[k]=array([w,d,m,f['down_mm'],f['up_mm'],cal['timeout_ms']*.001],6)
+            self.cfg[k]=array([w,d,m,f['down_mm'],f['up_mm'],cal['timeout_ms']*.001]+black,13)
             if f['down_mm']>=f['up_mm'] or not 0<cal['timeout_ms']<=1000:
                 raise ValueError('Invalid hysteresis or timeout')
         self.states={k:ct.create_string_buffer(lib.contact_bytes()) for k in NAMES}
@@ -148,10 +149,10 @@ class Engine:
 
     def _transition(self,name,t,pt,events):
         idx=I()
-        op=lib.contact_step(self.states[name],t,pt,self.cfg[name],ct.byref(idx))
+        op=lib.contact_step12(self.states[name],t,pt,self.cfg[name],ct.byref(idx))
         if not op:return
         finger=NAMES.index(name)+2
-        note=KEYS[idx.value]
+        note=NOTES[idx.value]
         if op==1:self.pressed[finger]=note
         else:self.pressed.pop(finger,None)
         events.append(dict(kind=['','on','off','lost'][op],finger=finger,note=note,t=t))
@@ -161,7 +162,7 @@ class Lesson:
     """Self-paced note/finger exercise. Timing is deliberately not scored here."""
     def __init__(self,score):
         self.notes=score['notes']
-        if not self.notes or any(n['finger'] not in (2,3) or n['note'] not in KEYS for n in self.notes):
+        if not self.notes or any(n['finger'] not in (2,3) or n['note'] not in NOTES for n in self.notes):
             raise ValueError('Expected notes C4..B4 for fingers 2 or 3')
         self.pos=0
 

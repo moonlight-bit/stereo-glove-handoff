@@ -2,9 +2,9 @@
 
 ## PianoMotion 双指钢琴练习
 
-[运行与实物测试步骤](modules/piano/README.md) · [项目方案](handoff/PIANO_MOTION_PROJECT.md) · [A4 七白键练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [板上合成画面示例](modules/piano/preview/arm-wrong_finger.png)
+[运行与实物测试步骤](modules/piano/README.md) · [项目方案](handoff/PIANO_MOTION_PROJECT.md) · [A4 黑白键练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [新版键盘离线预览](modules/piano/preview/keyboard.png)
 
-在 ACZ7015 上用 64 Hz 模拟输入回放 60 秒，完成 3,600 次 720p RGB565 内存绘图。暂未联测真实纸键或 HDMI 输出。首次复现可先运行模块内的离线测试，无需加载位流或重启。实物验证优先测悬空和触纸的高度分布，再测独立录制中的误触、漏检与指法。
+新版纸面和屏幕共用七白五黑布局。旧版七白键曾在 ACZ7015 上用 64 Hz 模拟输入回放 60 秒，完成 3,600 次 720p RGB565 内存绘图。新版尚待板测和真实纸键、HDMI 联测。首次复现可先运行模块内的离线测试，无需加载位流或重启。
 
 ## 接手双指动捕
 

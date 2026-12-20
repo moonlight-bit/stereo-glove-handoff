@@ -21,7 +21,7 @@ struct Brush {
     Brush(Color* pixels,int panel):dst(pixels),left(panel) {}
     // Inclusive pixel span, exclusive damage bounds. Never paint outside the hand panel.
     void span(int y,int a,int b,Color c) {
-        if(y<321 || y>=641) return;
+        if(y<256 || y>=641) return;
         a=std::max(left,a);
         b=std::min(left+578,b);
         if (a>b) return;
@@ -92,7 +92,7 @@ extern "C" int render_hand565(Color* pixels,int role,int finger,int x,int y,
                                double index,double middle,int *dirty) {
     if(!pixels || !dirty || (finger!=2 && finger!=3) || (role!=0 && role!=1)) return 0;
     const int panel=role?654:48;
-    if(x<panel || x>panel+578 || y<321 || y>601) return 0;
+    if(x<panel || x>panel+578 || y<275 || y>601) return 0;
     const Color tint=role?rgb(0x46e0cf):rgb(0xffcb64);
     const double angles[]={index,middle}, bends[]={.015,.22,.23,.31,.32};
     const double rot[]={1,0,0,0,1,0,0,0,1}, shift[]={0,0,0};
@@ -104,8 +104,8 @@ extern "C" int render_hand565(Color* pixels,int role,int finger,int x,int y,
     const int anchor=12*finger;
     for(int i=0;i<21;++i) {
         int j=3*i;
-        points[i]={x+int(std::lround((p[j]-p[anchor])*1.40)),
-                   y+int(std::lround((p[j+1]-p[anchor+1])*1.40))};
+        points[i]={x+int(std::lround((p[j]-p[anchor])*1.15)),
+                   y+int(std::lround((p[j+1]-p[anchor+1])*1.15))};
         if(i && (i-1)%4) order[count++]={(p[j-1]+p[j+2])*.5,0,i};
         order[count++]={p[j+2]-5,1,i};
     }
