@@ -1,0 +1,86 @@
+{
+  "status": "COLOR_BARS_RUNNING_REQUIRES_VISUAL_CONFIRMATION",
+  "transmitter": {
+    "0x1b": "0xb0",
+    "0x1c": "0x2",
+    "0x1a": "0x0",
+    "0x3d": "0xf"
+  },
+  "samples": [
+    {
+      "time": 274.786567138,
+      "vsync1": 39,
+      "vsync2": 39,
+      "init1": true,
+      "init2": true,
+      "stitched": 37,
+      "display_locked": true,
+      "display_format_errors": 0,
+      "underflows": 0,
+      "vdma_status": "0x11000"
+    },
+    {
+      "time": 275.78811612,
+      "vsync1": 69,
+      "vsync2": 69,
+      "init1": true,
+      "init2": true,
+      "stitched": 67,
+      "display_locked": true,
+      "display_format_errors": 0,
+      "underflows": 0,
+      "vdma_status": "0x11000"
+    },
+    {
+      "time": 276.789612089,
+      "vsync1": 99,
+      "vsync2": 99,
+      "init1": true,
+      "init2": true,
+      "stitched": 97,
+      "display_locked": true,
+      "display_format_errors": 0,
+      "underflows": 0,
+      "vdma_status": "0x11000"
+    },
+    {
+      "time": 277.791072757,
+      "vsync1": 129,
+      "vsync2": 129,
+      "init1": true,
+      "init2": true,
+      "stitched": 127,
+      "display_locked": true,
+      "display_format_errors": 0,
+      "underflows": 0,
+      "vdma_status": "0x11000"
+    },
+    {
+      "time": 278.792557677,
+      "vsync1": 159,
+      "vsync2": 159,
+      "init1": true,
+      "init2": true,
+      "stitched": 157,
+      "display_locked": true,
+      "display_format_errors": 0,
+      "underflows": 0,
+      "vdma_status": "0x11000"
+    },
+    {
+      "time": 279.79409221,
+      "vsync1": 189,
+      "vsync2": 189,
+      "init1": true,
+      "init2": true,
+      "stitched": 187,
+      "display_locked": true,
+      "display_format_errors": 0,
+      "underflows": 0,
+      "vdma_status": "0x11000"
+    }
+  ],
+  "vsync1_hz": 29.95491741793541,
+  "vsync2_hz": 29.95491741793541,
+  "stitched_hz": 29.95491741793541
+}

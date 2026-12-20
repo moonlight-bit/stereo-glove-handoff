@@ -109,6 +109,8 @@ python3 -B evaluate.py build/take01.jsonl build/keys.real.json truth.csv --toler
 
 ## 后续 HDMI 集成
 
+已补入 [720p60 输出 RTL、VDMA 驱动、仿真与 AB30 独立板测参考](../vision/vivado/hdmi/README.md)。只复用显示时优先看 `display_lite/hdmi_720p_lite.v` 与 `ab30/start_diagnostic_hdmi.py` 的扫描输出部分。AB30 使用另一套位流，不能在 PCLK 动捕运行时启动。当前钢琴应用仍只写 ARM 内存。
+
 沿用 [视觉工程](../vision/vivado/vga60/build.tcl) 的 PL 采集和色块处理。三角重建和逐指角度保留在 ARM。三点可提供两段方向和一个无符号弯曲角，无法独立解出掌姿和每个关节。旧几何 IP 的参数与本轮标定不一致。
 
 - 现有 GP0 控制时钟 100 MHz，HP0 为 64 位采集路径。控制地址已用 0x43000000、0x41200000、0x40400000、0x43C20000、0x43C40000、0x43C60000。采集预留 0x1E000000 至 0x1EFFFFFF。旧 hdmi_helper.py 会重用采集 VDMA 和缓冲区，不能直接运行。新通道需单独验证 AXI 地址和连续内存分配。可评估 HP1，避免与采集共用固定地址。

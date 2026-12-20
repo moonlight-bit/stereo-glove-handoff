@@ -1,0 +1,8 @@
+{
+  "boxes": 1024,
+  "text": 4096,
+  "frames": 16,
+  "commit": 40,
+  "acknowledged": 48,
+  "source_offsets": 32
+}

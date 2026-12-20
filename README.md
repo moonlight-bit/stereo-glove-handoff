@@ -2,6 +2,8 @@
 
 ## PianoMotion 双指钢琴练习
 
+[ACZ7015 HDMI 显示参考与离线验证](modules/vision/vivado/hdmi/README.md) · 含 720p60 RTL、独立 AB30 板测和历史显示方案。AB30 与当前 PCLK 动捕使用不同位流。
+
 [运行与实物测试步骤](modules/piano/README.md) · [项目方案](handoff/PIANO_MOTION_PROJECT.md) · [A4 黑白键练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [新版键盘离线预览](modules/piano/preview/keyboard.png)
 
 新版纸面和屏幕共用七白五黑布局。旧版七白键曾在 ACZ7015 上用 64 Hz 模拟输入回放 60 秒，完成 3,600 次 720p RGB565 内存绘图。新版尚待板测和真实纸键、HDMI 联测。首次复现可先运行模块内的离线测试，无需加载位流或重启。
