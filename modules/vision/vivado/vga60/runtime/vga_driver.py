@@ -109,10 +109,12 @@ def _wait(test, operation):
 class VgaHardware:
     """Keep one immutable input slot while VDMA writes the next slot."""
 
-    def __init__(self, cfg, control, capture, camera, dma, ip, mem, owner=None):
+    def __init__(self, cfg, control, capture, camera, dma, ip, mem, owner=None, hold_sof=True):
         self.control, self.capture, self.camera = control, capture, camera
         self.dma, self.ip, self.mem, self.owner = dma, ip, mem, owner
         self.pending = self.token = None
+        self.hold_sof = hold_sof
+        self.on_start = self.on_right = None
         self.fault = self.closed = False
         self.cfg, self.words = cfg, _thresholds(cfg)
         self._configured = (None,) * 4
@@ -146,9 +148,12 @@ class VgaHardware:
             raise ValueError('Invalid slot or already owned')
         if self.check() & 0x700:
             raise RuntimeError('Previous capture not consumed')
-        # Keep the tested single-frame VDMA reset sequence. Only hold SOF
-        # briefly during re-arm. Never block the cameras on PS processing.
-        self.control.write(0x54, 1)
+        # J6 lets ingress discard unarmed SOFs. The OV5640s cannot pause
+        # while Linux deschedules us between MMIO writes. If rearming runs
+        # late, the gate waits for the next SOF and source_id shows a gap.
+        # Preflight requires hold_next_sof=0 before either mode starts.
+        if self.hold_sof:
+            self.control.write(0x54, 1)
         v = self.capture
         v.write(0x30, 4)
         _wait(lambda: not v.read(0x30) & 4, 'VDMA reset')
@@ -160,7 +165,8 @@ class VgaHardware:
         v.write(0xa0, HEIGHT)
         self.control.write(0x10, base)
         self.control.write(0x34, 1)
-        self.control.write(0x54, 0)
+        if self.hold_sof:
+            self.control.write(0x54, 0)
         self.check()
         self.pending = base
 
@@ -241,9 +247,14 @@ class VgaHardware:
 
     @_transaction
     def eyes(self, token):
-        raw, started, elapsed = self._finish(self._begin(token, 'R'))
+        first = self._begin(token, 'R')
+        if self.on_start:
+            self.on_start()
+        raw, started, elapsed = self._finish(first)
         second = self._begin(token, 'L')
         right = _decode(raw, token, started, elapsed)
+        if self.on_right:
+            self.on_right(right[0], right[1]['errors'])
         raw, started, elapsed = self._finish(second)
         return {'R': right, 'L': _decode(raw, token, started, elapsed)}
 
@@ -312,7 +323,7 @@ def _preflight(control, capture, camera):
         raise RuntimeError('Camera initialization, overflow or stall')
 
 
-def open_hardware(thresholds, pclk=False):
+def open_hardware(thresholds, pclk=False, hold_sof=True):
     """Open only after board/start_capture.py has qualified the two cameras."""
     import fcntl
     from pynq import MMIO, PL
@@ -336,7 +347,7 @@ def open_hardware(thresholds, pclk=False):
                             prot=mmap.PROT_READ | mmap.PROT_WRITE, offset=BASE)
         finally:
             os.close(fd)
-        hw = VgaHardware(thresholds, c, v, g, dma, ip, mem, owner)
+        hw = VgaHardware(thresholds, c, v, g, dma, ip, mem, owner, hold_sof)
         hw._enable()
         return hw
     except BaseException:

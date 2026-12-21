@@ -87,8 +87,13 @@ def chains(groups,order,prev):
     return sorted(found,key=lambda x:x[0])[:10]
 
 
-def match(groups,prev):
+def match(groups,prev,allow_gbr=False):
     choices=[chains(groups,order,p) for order,p in zip(ORDER,prev)]
+    if allow_gbr:
+        # Two physical middle-finger sticker layouts on the piano gloves.
+        # Rank both in one pass, including the normal ambiguity protection.
+        choices[1].extend(chains(groups,(1,2,0),prev[1]))
+        choices[1].sort(key=lambda item:item[0])
     ranked=[]
     for f,g in product(*choices):
         if f[2]&g[2] or f[3]&g[3]:

@@ -87,6 +87,12 @@ class Pipeline(unittest.TestCase):
             self.assertTrue(stop_check(stop, True)())
             ready.assert_called_once()
 
+    def test_local_frame_reuses_the_published_bytes(self):
+        path=self.path.with_name('joint-sample.json')
+        output=Output(path)
+        self.addCleanup(output.close)
+        self.assertEqual(output(dict(seq=17,status='waiting')),path.read_bytes())
+
     def test_packet_and_fallback(self):
         def receiver():
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
