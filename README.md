@@ -2,7 +2,7 @@
 
 ## PianoMotion · ACZ7015 / J6 钢琴教学
 
-[演奏与实弹记录](modules/piano/MUSIC.md) · [J6 打包与冷启动](modules/piano/J6.md) · [离线编谱](modules/piano/score_editor.html) · [A4 练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [画面预览](modules/piano/preview/concert.png)
+[演奏与实弹记录](modules/piano/MUSIC.md) · [双手与多指上板验证单](modules/piano/MULTIHAND.md) · [J6 打包与冷启动](modules/piano/J6.md) · [离线编谱](modules/piano/score_editor.html) · [A4 练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [画面预览](modules/piano/preview/concert.png)
 
 当前分支用 PCLK 双目和 J6 联合位流驱动七白五黑键盘。金色 Shadow Hand 按谱示范右手五指，青色手只对右手食指、中指的实测落键评分。支持单音、双音、橙贴定位、移纸后自动校正和练习小结。两只模型分别代表教师与学生，左右手同时识别尚待开发。
 
