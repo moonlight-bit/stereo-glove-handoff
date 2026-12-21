@@ -58,9 +58,123 @@ class Teaching(unittest.TestCase):
         self.assertFalse(p.engine.pressed)
         self.assertFalse(p.advance(row(4,(12,0)),1.51))
 
+    def test_short_gap_confirmation(self):
+        def frame(i,x=12,z=0):
+            r=row(i,(x,z))
+            r['pad_xyz_mm']={k:pts[-1] for k,pts in r['xyz_mm'].items()}
+            return r
+        for after,hit in [(frame(3),1),(frame(3,36),0),(frame(3,12,16),0),
+                          (frame(4),0),(row(3,None),0)]:
+            p=Practice(dict(self.cal,forward_source='orange'),self.score)
+            p.advance(frame(0,12,16))
+            p.advance(frame(2))
+            self.assertFalse(p.engine.pressed)
+            p.advance(after)
+            self.assertEqual(p.lesson.pos,hit)
+        p=Practice(dict(self.cal,forward_source='orange'),self.score)
+        for r in [frame(0,12,16),frame(3),frame(4)]:
+            p.advance(r)
+        self.assertEqual(p.lesson.pos,0)
+
+    def test_orange_lift_below_saved_up_line_and_bounce(self):
+        from piano import Engine
+        cal=dict(self.cal,forward_source='orange',fingers={
+            k:dict(v,down_mm=3.3,up_mm=9.8) for k,v in self.cal['fingers'].items()})
+        def transitions(heights):
+            e=Engine(cal)
+            events=[]
+            for i,z in enumerate(heights):
+                obs=row(i,middle=(36,z) if z is not None else None)
+                obs['pad_xyz_mm']={k:v[-1] for k,v in obs['xyz_mm'].items()}
+                events.extend((i,t['kind']) for t in e.step(obs))
+            return events
+        self.assertEqual(transitions([15,-4,-4,7,7,7,2.6,5.5,-2,-4]),
+                         [(1,'on'),(5,'off'),(9,'on')])
+        for heights in ([15,-4,-4,7,7,2,2], [15,2,-4,7,7,7],
+                        [15,-4,-4,7,7,None,7], [15,-4,-4,4,4,4,4]):
+            self.assertEqual(transitions(heights),[(1,'on')])
+        self.assertEqual(transitions([15,0,10,0]),[(1,'on'),(2,'off'),(3,'on')])
+
+    def test_pipeline_only_publishes_once_and_expires(self):
+        from orange import PipelineOutput
+        docs=[]
+        out=PipelineOutput(docs.append)
+        out(dict(row(0),monotonic=1.))
+        with patch('orange.time.monotonic',return_value=1.06):
+            out.flush()
+            out.flush()
+        self.assertEqual([r['status'] for r in docs],['expired'])
+        self.assertEqual(docs[0]['degrees'],{})
+
+    def test_local_queue_delivers_in_order_and_never_replays_startup(self):
+        import json, socket
+        from observe import FrameQueue
+        from orange import PipelineOutput
+        if not hasattr(socket,'AF_UNIX') or not hasattr(socket,'SOCK_DGRAM'):
+            self.skipTest('Unix datagrams required')
+        try:
+            rx,tx=socket.socketpair(socket.AF_UNIX,socket.SOCK_DGRAM)
+        except (AttributeError,OSError,ValueError):
+            self.skipTest('No Unix datagram socketpair on this host')
+        with rx,tx:
+            feed=FrameQueue(rx)
+            sender=FrameQueue(tx)
+            pub=PipelineOutput(lambda doc:json.dumps(doc).encode(),sender)
+            with patch('orange.time.monotonic',return_value=1.):
+                for i in range(3):
+                    pub(dict(row(i),monotonic=1.))
+                    pub.flush()
+                    if i==0:feed.discard_startup()
+            for i in (1,2):
+                self.assertEqual(json.loads(feed.receive(.05))['seq'],row(i)['seq'])
+            self.assertIsNone(feed.receive())
+            for _ in range(1000):sender.send(b'x'*2048)
+            self.assertGreater(sender.dropped,0)
+
+    def test_live_slot_deadlines(self):
+        from practice import skip_slots
+        # First deadline is 8.33 ms. At 26 ms the second is still worth drawing.
+        self.assertEqual(skip_slots(.026,1,60),0)
+        self.assertEqual(skip_slots(.043,1,60),1)
+        self.assertEqual(skip_slots(2.,59,60),1)
+
+    def test_solid_palm_matches_full_blend_when_clipped(self):
+        from display565 import lib
+        screen=Screen(self.score)
+        d=screen.tiles['bluepalm']
+        for x,y in ((410,430),(-30,660),(1300,333),(226,-56)):
+            screen.pixels[:]=screen.base
+            screen.rows.fill(0)
+            screen.blit('bluepalm',x,y,live=True)
+            ref=screen.base.copy()
+            rows=np.zeros_like(screen.rows)
+            ox,oy=d['offset']
+            lib.tile565(ref.ctypes.data,d['ptr'],d['w'],d['h'],x+ox,y+oy,32,
+                        d['limits'],rows.ctypes.data)
+            self.assertTrue(np.array_equal(screen.pixels,ref))
+            self.assertTrue(np.array_equal(screen.rows,rows))
+
     def test_live_guard(self):
         with self.assertRaises(ValueError):
             run(self.cal,self.score,live_seconds=1)
+
+    def test_capture_guard_rejects_dead_and_stale_producer(self):
+        from observe import CaptureGuard,CaptureFault
+        proc=Mock()
+        proc.poll.return_value=None
+        guard=CaptureGuard(proc)
+        guard.check(100.,True)
+        guard.check(102.)
+        with self.assertRaises(CaptureFault):
+            guard.check(102.51)
+        guard.check(105.,True)
+        proc.poll.return_value=1
+        with self.assertRaises(CaptureFault):
+            guard.check(105.1,True)
+        view=Screen(self.score,'LIVE JOINTS')
+        view.paint(('fault',self.score['notes'][0],{},[None,None],set(),0),{})
+        self.assertEqual(view.header[0],'fault')
+        self.assertFalse(view.tips)
 
     def test_vertical_sensor_mirror(self):
         src=samples()
@@ -337,7 +451,10 @@ class Teaching(unittest.TestCase):
         from orange import PadMatcher
         from paper_follow import PaperWatch
         w=PaperWatch(self.cal,geo=object())
-        w.locked,w.rev,w.refs=True,1,{0:object()}
+        from paper_follow import templates
+        frame=np.random.RandomState(42).randint(0,65536,(480,1280)).astype(np.uint16)
+        w.refs=templates(frame,{i:[(100+100*i,200)]*2 for i in range(4)})
+        w.locked,w.rev=True,1
         w.pose=dict(self.cal,rev=1,rings=4,residual=.4)
         p=Practice(self.cal,self.score,follow_paper=True)
         matcher=Mock()
@@ -346,11 +463,14 @@ class Teaching(unittest.TestCase):
         # The RGB chains remain in view while every paper ring is hidden.
         with patch('orange.time.monotonic',return_value=2.0):
             pose=source.process([],2.)['paper']
-        w.process(None,2.1)
+        blocked=np.zeros_like(frame)
+        for i in range(8):
+            w.process(blocked,2.05+i*.055)
         p.advance(dict(row(0),paper=pose))
         p.advance(dict(row(1,(12,0)),paper=w.current(2.2)))
         self.assertEqual(p.answers,['correct'])
         self.assertEqual((w.probes,w.scans,w.rev),(0,0,1))
+        self.assertGreater(w.searches,0)
         self.assertFalse(p._plane(2))
         self.assertFalse(p._plane(True))
         with patch('paper_follow.anchored',side_effect=[False,True]):
@@ -358,6 +478,49 @@ class Teaching(unittest.TestCase):
             w.process(None,3.)
         self.assertTrue(w.locked)
         self.assertEqual((w.probes,w.scans,w.rev),(2,0,1))
+
+    def test_two_displaced_rings_prompt_stereo_recheck_during_play(self):
+        from paper_follow import PaperWatch,templates,probe
+        a=np.random.RandomState(21).randint(0,65536,(480,1280)).astype(np.uint16)
+        moved=np.roll(a,(18,46),axis=(0,1))
+        w=PaperWatch(self.cal,geo=object())
+        w.refs=templates(a,{i:[(110+130*i,180)]*2 for i in range(4)})
+        w.locked,w.rev=True,1
+        self.assertEqual(probe(moved,w.refs[0][0],96),(46,18))
+        # The left half of the keyboard is covered but the other two
+        # targets remain at their confirmed position.
+        partial=a.copy()
+        partial[:,:320]=0
+        for i in range(18):
+            w.hand(i*.06)
+            w.process(partial,i*.06)
+        self.assertEqual((w.rev,w.scans,w.searches),(1,0,0))
+        self.assertTrue(w.locked)
+        for i in range(10):
+            w.hand(2.+i*.06)
+            w.process(moved,2.+i*.06)
+            if not w.locked:break
+        self.assertFalse(w.locked)
+        self.assertIsNone(w.current(3.))
+        self.assertEqual(w.rev,1)
+        self.assertGreaterEqual(w.searches,2)
+
+    def test_bounded_ring_search_covers_full_range_with_two_hidden(self):
+        from paper_follow import PaperWatch,templates,TILES,probe
+        a=np.random.RandomState(68).randint(0,65536,(480,1280)).astype(np.uint16)
+        for dx,dy in ((-96,-96),(96,96),(0,-71),(-48,0),(46,18),(11,-7)):
+            w=PaperWatch(self.cal,geo=object())
+            w.refs=templates(a,{i:[(120+120*i,180)]*2 for i in range(4)})
+            w.locked,w.rev=True,1
+            moved=np.roll(a,(dy,dx),axis=(0,1))
+            moved[:,:300+dx]=0
+            with patch('paper_follow.probe',wraps=probe) as checked:
+                for i in range(12+4*len(TILES)):
+                    w.hand(i*.016)
+                    w.process(moved,i*.016)
+                    if not w.locked:break
+                self.assertFalse(w.locked,(dx,dy))
+                self.assertLessEqual(max(c[0][2] for c in checked.call_args_list),24)
 
     def test_paper_subset_rejects_inconsistent_geometry(self):
         from paper_follow import world,fit_visible

@@ -1,6 +1,6 @@
 """Offline only. Bake MuJoCo Menagerie's Shadow Hand E3M5 visual meshes for J6.
 
-Load the right palm subtree directly from the pinned MJCF. No collision proxies,
+Load the right forearm subtree directly from the pinned MJCF. No collision proxies,
 dynamics engine, renderer or OBJ parser needed on the Zynq.
 """
 from functools import lru_cache
@@ -16,7 +16,7 @@ SRC=Path('build/shadow_hand')
 OUT=Path('concert')
 S=3
 MODEL=ET.parse(str(SRC/'right_hand.xml'))
-PALM=MODEL.find(".//body[@name='rh_palm']")
+FOREARM=MODEL.find(".//body[@name='rh_forearm']")
 AXES={d.get('class'):d.find('joint').get('axis','1 0 0')
       for d in MODEL.iter('default') if d.find('joint') is not None}
 
@@ -48,37 +48,35 @@ def transform(node,origin,rot,pose):
     return origin,rot
 
 
-def raster(group='full',bend=0,active=2):
-    teacher=group=='full'
-    scale=2.34 if teacher else 2.24
-    pose={'THJ5':.44,'THJ4':.25,'THJ2':.3,'THJ1':.25,'LFJ5':.14}
-    for j,f in enumerate(('FF','MF','RF','LF'),2):
-        # Coupled unmeasured joints are for visualisation only.
-        spread=[-.165,-.025,-.18,-.26][j-2]
-        if teacher:
-            a,b,c=(.05,.19,.14) if j==active else (.45,1.11,.63)
-        elif j<4:
-            a,b,c=-.045+.14*bend,.08+.63*bend,.06+.32*bend
-            spread=0.
-        else:
-            a,b,c=.1,.53,.27
-        pose.update({f+'J4':spread,f+'J3':a,f+'J2':b,f+'J1':c})
+DIGITS=('th','ff','mf','rf','lf')
+
+
+def raster(group,bend=0,teacher=False):
+    # All parts share a right-hand camera and a common wrist. Project a
+    # relaxed arch, increasing MCP/PIP/DIP flexion together on descent.
+    scale=np.array([4.75,3.15])
+    pose={'THJ5':.22,'THJ4':.30+.16*bend,'THJ2':.15,'THJ1':.20+.13*bend,'LFJ5':.12}
+    for f in ('FF','MF','RF','LF'):
+        pose.update({f+'J4':0.,f+'J3':-.12+.30*bend,
+                     f+'J2':.24+.85*bend,f+'J1':.13+.48*bend})
+    rest=group=='palm' and not teacher
+    if rest:
+        # Render the passive fingers with the wrist in one pass. No independent
+        # measured angles exist for these fingers in the current glove.
+        pose.update(RFJ4=-.235,LFJ4=-.31,RFJ2=.85,LFJ2=1.03,LFJ1=.52)
     pts={}
     triangles=[]
     materials=[]
     basis=np.array([[-1.,0,0],[0,0,-1],[0,1,0]])
-    view=Rotation.from_euler('z',-2.46 if teacher else 0.).as_matrix()@basis@Rotation.from_euler('x',.21).as_matrix()
+    view=basis@Rotation.from_euler('x',-.28).as_matrix()
 
     def walk(node,origin,rot):
         name=node.get('name')[3:]
-        if group=='palm' and name[:2] in ('ff','mf'):
-            return
-        if group=='finger' and name!='palm' and name[:2]!='ff':
-            return
+        part='palm' if name in ('forearm','wrist','palm','lfmetacarpal') else name[:2]
         o,r=transform(node,origin,rot,pose)
         pts[name]=o
         for m in node.findall("geom[@class='plastic_visual']"):
-            if group=='finger' and name=='palm':
+            if group!=part and not (rest and part in ('rf','lf','th')):
                 continue
             a,b=transform(m,o,r,pose)
             v,t=obj(m.get('mesh'))
@@ -88,7 +86,11 @@ def raster(group='full',bend=0,active=2):
             pts[name[:2]+'pad']=o+r@np.array([0.,0.,20.])
         for sub in node.findall('body'):
             walk(sub,o,r)
-    walk(PALM,np.zeros(3),view)
+    # Cancel the MJCF base and neutral wrist rotations so the original
+    # palm projection stays fixed when its parent links are included.
+    _,base=transform(FOREARM,np.zeros(3),np.eye(3),pose)
+    _,neutral=transform(FOREARM.find('body'),np.zeros(3),base,pose)
+    walk(FOREARM,np.zeros(3),view@neutral.T)
     tri=np.concatenate(triangles)
     # Ortho painter. Supersample the OBJ facets and light the visible faces.
     norm=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
@@ -102,10 +104,14 @@ def raster(group='full',bend=0,active=2):
     strip=np.exp(-((x+.51)/.12)**2-(y/.52)**2)
     light=np.clip(.10+.47*diffuse+strip*.42+edge*.55+.32*np.exp(-((x-.76)/.11)**2)
                   +.19*(surf==1)-.035*(surf==2),0,1)
-    anchor=pts[('ff' if active==2 else 'mf')+'pad'] if teacher else pts.get('ffpad',pts['palm'])
+    roots=[pts['thbase']]+[pts[k+'knuckle'] for k in DIGITS[1:]]
+    anchor=pts['palm'] if group=='palm' else roots[DIGITS.index(group)]
     shift=(tri[:,:,:2]-anchor[:2])*scale
     lo=np.floor(shift.min(axis=(0,1))).astype(int)-14
     hi=np.ceil(shift.max(axis=(0,1))).astype(int)+15
+    # Crop the forearm beyond the lowest visible row before atlas packing.
+    if group=='palm':
+        hi[1]=min(hi[1],lo[1]+990)
     w,h=hi-lo
     raster=np.zeros((h*S,w*S),np.uint8)
     poly=np.rint((shift-lo)*S).astype(np.int32)
@@ -121,7 +127,7 @@ def raster(group='full',bend=0,active=2):
         alpha=silhouette*(.43+.26*lum)
     else:
         palette=[[4,20,29],[11,50,62],[26,75,88],[73,127,137],[154,213,218],[237,255,255]]
-        alpha=silhouette*(.86-.08*lum)
+        alpha=silhouette*(.96-.03*lum)
     palette=np.array(palette)
     rgb=np.stack([np.interp(lum,np.linspace(0,1,6),c) for c in palette.T],axis=-1)
     edge_color=[255,216,104] if teacher else [92,238,240]
@@ -136,21 +142,27 @@ def raster(group='full',bend=0,active=2):
     rgba=cv2.resize(np.dstack((rgb,alpha*255)),(w,h),interpolation=cv2.INTER_AREA)
     rgba[:,:,:3]/=np.maximum(rgba[:,:,3:],1)/255.
     rgba[rgba[:,:,3]<3]=0
-    # Offsets relative to the centre of the pad (or to the palm origin).
+    # Offsets relative to the knuckle or to the palm origin.
     data={'offset':lo.tolist()}
-    if group=='finger':
-        data['root']=np.rint((pts['ffknuckle']-anchor)[:2]*scale).astype(int).tolist()
     if group=='palm':
-        data['roots']=[np.rint(view[:2]@vec(PALM.find("body[@name='rh_"+k+"knuckle']").get('pos'))*1000*scale).astype(int).tolist()
-                       for k in ('ff','mf')]
+        data['roots']=[np.rint((r-anchor)[:2]*scale).astype(int).tolist() for r in roots]
+    else:
+        data['tip']=np.rint((pts[group+'pad']-anchor)[:2]*scale).astype(int).tolist()
     return np.uint8(np.clip(rgba,0,255)),data
 
 
 if __name__=='__main__':
     OUT.mkdir(exist_ok=True)
     shutil.copyfile(SRC/'LICENSE',OUT/'SHADOW_LICENSE.txt')
-    items=[('guide2',raster()),('guide3',raster(active=3)),('palm',raster('palm'))]
-    items+=[('bend%d'%i,raster('finger',i/9.)) for i in range(10)]
+    items=[]
+    for prefix in ('blue','gold'):
+        teacher=prefix=='gold'
+        items.append((prefix+'palm',raster('palm',.5,teacher)))
+        for i,k in enumerate(DIGITS,1):
+            if not teacher and i not in (2,3):
+                continue
+            for b in range(5 if i!=1 else 2):
+                items.append((prefix+str(i)+'_'+str(b),raster(k,b/(1 if i==1 else 4),teacher)))
     table={}
     w=max(im.shape[1] for _,(im,d) in items)
     sheet=np.zeros((sum(im.shape[0] for _,(im,d) in items),w,4),np.uint8)

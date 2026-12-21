@@ -1,12 +1,14 @@
 # 双目手部跟踪与无线数据手套
 
-## PianoMotion 双指钢琴练习
+## PianoMotion · ACZ7015 / J6 钢琴教学
 
-[ACZ7015 HDMI 显示参考与离线验证](modules/vision/vivado/hdmi/README.md) · 含 720p60 RTL、独立 AB30 板测和历史显示方案。AB30 与当前 PCLK 动捕使用不同位流。
+[演奏与实弹记录](modules/piano/MUSIC.md) · [J6 打包与冷启动](modules/piano/J6.md) · [离线编谱](modules/piano/score_editor.html) · [A4 练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [画面预览](modules/piano/preview/concert.png)
 
-[同屏双手与纸面定位](modules/piano/CONCERT.md) · [J6 打包和实测](modules/piano/J6.md) · [离线开发](modules/piano/README.md) · [A4 黑白键练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [画面预览](modules/piano/preview/concert.png)
+当前分支用 PCLK 双目和 J6 联合位流驱动七白五黑键盘。金色 Shadow Hand 按谱示范右手五指，青色手只对右手食指、中指的实测落键评分。支持单音、双音、橙贴定位、移纸后自动校正和练习小结。两只模型分别代表教师与学生，左右手同时识别尚待开发。
 
-本分支在 ACZ7015 上将 PCLK 双目视觉接入 J6 钢琴教学。金色示范手与青色动捕手共用一架七白五黑键盘。可用模拟数据离线开发，首次复现无需连接板卡。橙贴版增加了移开手后自动重定位的实验功能。最近一次实弹因双路相机 FIFO 溢出提前中断，详见[待验证项](modules/piano/J6.md#同屏版实弹与待验证项)。原视觉基线和独立 AB30 均保留。
+一次 48 秒实弹中通过 34 步，含 19 个双音。第 4 至 30 秒双指及橙贴同时有效约 62.27 Hz，含重定位的全程约 50.53 Hz，J6 实际换页 52.38 Hz。最后的分区搜索与画面优化已做离线和板端测试，仍需同步采集长测。详见 [测试口径](modules/piano/MUSIC.md) 和 [原型边界](modules/piano/README.md)。
+
+[同屏显示与纸面定位](modules/piano/CONCERT.md) · [独立 HDMI 工程](modules/vision/vivado/hdmi/README.md)。下方的相机基线、独立 AB30 与 J6 联合位流各有配套驱动。运行钢琴教学请使用上方 J6 流程。
 
 ## 接手双指动捕
 

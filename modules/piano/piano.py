@@ -9,6 +9,7 @@ import sys
 import time
 from observe import SOURCE, fresh, later
 from key_layout import NOTES, WHITE as KEYS, black_geometry
+from repertoire import steps,keys,read_score
 
 BASE = Path(__file__).resolve().parent
 NAMES = ('index', 'middle')
@@ -21,7 +22,8 @@ lib.hand_fk.restype = None
 lib.pad_point.argtypes = [P,P,P,D,D,P]
 lib.init_contact.argtypes = [ct.c_void_p]
 lib.init_contact.restype = None
-lib.contact_step12.argtypes = [ct.c_void_p,D,P,P,ct.POINTER(I)]
+lib.contact_sample12.argtypes = [ct.c_void_p,D,P,P,ct.POINTER(I),I]
+lib.contact_orange12.argtypes = lib.contact_sample12.argtypes
 
 
 def load(path):
@@ -57,6 +59,7 @@ class Engine:
     def __init__(self,cal):
         self.rotation=flat(cal['axes'])
         self.orange=cal.get('forward_source')=='orange'
+        self.sample_contact=lib.contact_orange12 if self.orange else lib.contact_sample12
         self.origin=array(cal['origin_mm'],3)
         self.geometry=array([cal[k] for k in ('key_mm','depth_mm','margin_mm')],3)
         w,d,m=self.geometry
@@ -118,7 +121,10 @@ class Engine:
         if self.first_us is None:self.first_us=us
         t=(us-self.first_us)*1e-6
         events=[]
-        if self.last and ((source-self.last[1])&0xffffffff)!=1:
+        delta=((source-self.last[1])&0xffffffff) if self.last else 1
+        short_gap=(self.orange and delta==2 and 26000<=us-self.last[2]<=36000
+                   and len(self.seen)==2 and row.get('status')=='both')
+        if delta!=1 and not short_gap:
             # A skipped sample must not manufacture a downward crossing.
             for name in NAMES:
                 self._transition(name,t,None,events)
@@ -152,12 +158,12 @@ class Engine:
                         self.angles[name]=f if finite(f) and 0<=f<=180 else a
                 except (TypeError,KeyError,ValueError,OverflowError):
                     pass
-            self._transition(name,t,pt,events)
+            self._transition(name,t,pt,events,short_gap)
         return events
 
-    def _transition(self,name,t,pt,events):
+    def _transition(self,name,t,pt,events,skipped=False):
         idx=I()
-        op=lib.contact_step12(self.states[name],t,pt,self.cfg[name],ct.byref(idx))
+        op=self.sample_contact(self.states[name],t,pt,self.cfg[name],ct.byref(idx),skipped)
         if not op:return
         finger=NAMES.index(name)+2
         note=NOTES[idx.value]
@@ -167,24 +173,37 @@ class Engine:
 
 
 class Lesson:
-    """Self-paced note/finger exercise. Timing is deliberately not scored here."""
+    """Self-paced lesson. The chord window is in PL seconds, not display frames."""
     def __init__(self,score):
-        self.notes=score['notes']
-        if not self.notes or any(n['finger'] not in (2,3) or n['note'] not in NOTES for n in self.notes):
-            raise ValueError('Expected notes C4..B4 for fingers 2 or 3')
+        self.notes=steps(score,live=True)
         self.pos=0
+        self.pending={}
+        self.chord_ms=[]
 
     @property
     def target(self):
         return self.notes[self.pos] if self.pos<len(self.notes) else None
 
     def judge(self,event):
-        if event['kind']=='lost':return 'untracked'
-        if event['kind']!='on':return 'release'
+        if event['kind']!='on':
+            self.pending.clear()
+            return 'untracked' if event['kind']=='lost' else 'release'
         n=self.target
         if not n:return 'done'
-        if event['note']!=n['note']:return 'wrong_key'
-        if event['finger']!=n['finger']:return 'wrong_finger'
+        expected=dict(keys(n))
+        error=None
+        if event['note'] not in expected:error='wrong_key'
+        elif event['finger']!=expected[event['note']]:error='wrong_finger'
+        elif len(expected)>1:
+            t=event['t']
+            if self.pending and not 0<=t-min(self.pending.values())<=.095:
+                error='together'
+            else:
+                self.pending[event['finger']]=t
+                if len(self.pending)<len(expected):return 'together'
+                self.chord_ms.append(1000*(max(self.pending.values())-min(self.pending.values())))
+        self.pending.clear()
+        if error:return error
         self.pos+=1
         return 'correct'
 
@@ -206,7 +225,7 @@ def main():
     if args.live and cal.get('source')!='measured':
         p.error('Live scoring needs measured keyboard and fingertip calibration')
     eng=Engine(cal)
-    lesson=Lesson(load(args.score))
+    lesson=Lesson(read_score(args.score,live=True))
     def emit(events):
         for evt in events:
             print(json.dumps(dict(evt,feedback=lesson.judge(evt),progress=lesson.pos,

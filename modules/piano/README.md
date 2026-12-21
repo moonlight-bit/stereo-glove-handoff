@@ -1,12 +1,16 @@
 # PianoMotion 双指教学原型
 
+**新版入口** · [《欢乐颂》五指示范、双音跟练、曲谱导入与双手评估](MUSIC.md) · [离线编谱页](score_editor.html)
+
+远景版已在 J6 完成示范、轨迹回放与双指实弹，详见 [版本记录](MUSIC.md)。以下单音版板测数据供历史对照。部署时请在独立目录整体更新并重新编译。
+
 [设计与交接文档](../../handoff/PIANO_MOTION_PROJECT.md) · [视觉基线](../../integration/VGA60_PCLK.md) · [输入协议](../../contracts/vga60_joints.md) · [打印练习纸](output/pdf/PianoMotion-A4.pdf)
 
 目标板为 ACZ7015。第一轮已在板上用合成数据跑通 C4（食指）→ D4（中指）→ C4（食指）。音名和手指同时正确才前进。逐音练习已增加 [J6 联合位流、屏幕标定和实时教学入口](J6.md)，暂未接声音或计时打分。画面中的两只手分别表示示范和练习者，当前观测能力限于一只手的两根手指。
 
-![J6 共用键盘和两只 Shadow Hand，RGB565 模拟演示](preview/concert.png)
+![J6 共用键盘上的示范手和跟随手，RGB565 模拟演示](preview/concert.png)
 
-金色半透明手标出目标音和指法。青色手分别跟随两枚指腹标记，2 代表食指，3 代表中指。掌部和其余手指由模型推断。[同屏版说明与实测范围](CONCERT.md)列出模型来源、离线资源生成和 J6 验证方式。旧的[分屏示例](preview/keyboard.png)保留用于对照。
+金色半透明手标出目标音和指法。青色机械手上的青色数字分别跟随两枚指腹标记，2 代表食指，3 代表中指。掌部和其余手指由模型推断。[同屏版说明与实测范围](CONCERT.md)列出模型来源、离线资源生成和 J6 验证方式。旧的[分屏示例](preview/keyboard.png)保留用于对照。
 
 ## 新版纸键使用方法
 
@@ -39,12 +43,12 @@ Windows 本地复测使用 MinGW、Node 和含 NumPy、OpenCV、Pillow 的 Pytho
 New-Item -ItemType Directory -Force -Path build | Out-Null
 g++.exe -std=c++11 -O2 -Wall -Wextra -pedantic -shared -static '-Wl,--export-all-symbols' core.cpp hand565.cpp -o build/piano.dll
 node.exe reference.cjs | Set-Content -Encoding ascii build/refs.jsonl
-python -B -m unittest -v test_piano test_paper test_screen
+python -B -m unittest -v test_piano test_paper test_screen test_music
 ```
 
 ## 已验证的边界
 
-2026-12-19 检查到 origin/main 与交接基线同为 `f962194b`。保留 PCLK 120 MHz、自动曝光与自动增益、档位 5、每眼 640×480，合帧顺序 R、L。使用 [pclk 校验清单](../vision/vivado/vga60/pclk/verified.json) 的 bit `fb41121a`、HWH `54aa9e0c`、[双目标定和颜色阈值](../../handoff/calibration/) 中的 stereo_vga5.npz 与 glove_pclk5.json，配套 [vga_joints.py](../../integration/software/ps/vga_joints.py)。未改动这些文件。已通过仓库的 verify.py 与 verify_pclk_motion.py，属于历史记录复核。
+2026-12-19 检查到 origin/main 与交接基线同为 `f962194b`。保留 PCLK 120 MHz、自动曝光与自动增益、档位 5、每眼 640×480，合帧顺序 R、L。使用 [pclk 校验清单](../vision/vivado/vga60/pclk/verified.json) 的 bit `fb41121a`、HWH `54aa9e0c`、[双目标定和颜色阈值](../../handoff/calibration/) 中的 stereo_vga5.npz 与 glove_pclk5.json，配套 [vga_joints.py](../../integration/software/ps/vga_joints.py)。本分支保留位流和标定，另增加 J6 采集与发布路径。已通过仓库的 verify.py 与 verify_pclk_motion.py，属于历史记录复核。
 
 - [reference.cjs](reference.cjs) 从仓库的 hand_math.js 和 hand_view.js 获取参考。板上 C++ 对照 128 组姿态各 21 点，最大位置差 1.42×10⁻¹⁴ mm，投影差 1.14×10⁻¹³。该差值只度量数学移植的一致性。
 - 两轮原有关节 JSONL 与仓库测试窗口按发送号、源帧号对齐。A 轮 990/1010 帧双指完整，B 轮 1023/1026。程序按有效指读取，23 帧仅中指可用。历史记录没有纸键真值，未用于测量触键准确率。原始采集数据不随测试包分发。
@@ -58,7 +62,7 @@ python -B -m unittest -v test_piano test_paper test_screen
 | Pillow 切换提示 | 180 | 83.405 | 86.758 | 88.981 |
 | RGB565 切换提示 | 180 | 4.831 | 5.781 | 6.102 |
 
-旧版分屏准备耗时 815 ms。同屏版 [display565.py](display565.py) 启动时准备常用示范姿势与按键反馈，[hand565.cpp](hand565.cpp) 合成 Shadow Hand，按扫描行恢复和复制受影响的区域。输出数组由下一帧复用，异步交给显示模块前需要独立的缓冲所有权。
+旧版分屏准备耗时 815 ms。同屏版 [display565.py](display565.py) 启动时准备常用示范姿势与按键反馈，[hand565.cpp](hand565.cpp) 合成人手图层，按扫描行恢复和复制受影响的区域。输出数组由下一帧复用，异步交给显示模块前需要独立的缓冲所有权。
 
 [practice.py](practice.py) 在同一线程中按两个时钟分别调度输入和绘制，处理每条模拟观测，过载时跳过过期绘图时隙。60 秒回放使用 16 轮练习，每轮刻意安排 15 帧单指缺失。3,840 条中 3,600 条双指完整。单独统计绘图时隙，3,600 个时隙均消费了更新的输入，跳过 0，超期 0。新输入可能产生相同画面。解码和更新 P95 为 1.252 ms，绘图 P95 为 3.501 ms，从计划绘制时刻至内存画面就绪 P95 为 4.427 ms，最长 13.867 ms。超期定义为用时超过一个 60 Hz 周期。未测相机曝光、视觉并发、视频扫描输出和接触至显示延迟。
 

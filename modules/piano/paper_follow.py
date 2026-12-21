@@ -1,8 +1,13 @@
-"""Opt-in board-side paper tracking. Read only a leased R|L pair, never own a DMA."""
+"""Board-side paper tracking. Read only a leased R|L pair, never own a DMA."""
+import ctypes as ct
 import time
 import cv2
 import numpy as np
 from locate import DEFAULT, SHEET, SparseGeometry, peaks
+from piano import lib
+
+lib.paper_probe.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_int,ct.c_int,ct.c_int]
+lib.paper_probe.restype=ct.c_int
 
 
 def targets(cal):
@@ -142,6 +147,40 @@ def anchored(frame,refs):
     return False
 
 
+def probe(frame,reference,radius):
+    """A quick check in one eye, never used for triangulation or scoring."""
+    (x,y),ref=reference
+    if (frame.shape!=(480,1280) or frame.dtype!=np.uint16 or not frame.flags.c_contiguous
+            or ref.shape!=(14,14) or ref.dtype!=np.uint8 or not ref.flags.c_contiguous):
+        raise ValueError('Invalid probe buffer')
+    # Older NumPy on PYNQ keeps a scalar dtype after round().
+    x,y=int(round(x)),int(round(y))
+    pos=lib.paper_probe(frame.ctypes.data,ref.ctypes.data,x,y,radius)
+    if pos<0:return None
+    return pos%640-x,pos//640-y
+
+
+# Search the same +/-96 px displacement range over several camera leases.
+# Try the common small shifts first. Adjacent 49x49 grids overlap at edges.
+TILES=((0,0),)+tuple(sorted(((x,y) for x in (24,-24,72,-72) for y in (24,-24,72,-72)),
+                            key=lambda xy:xy[0]**2+xy[1]**2))
+
+
+def displaced(frame,reference,offset,radius):
+    (x,y),ref=reference
+    x,y=int(round(x)),int(round(y))
+    cx=max(7,min(633,x+offset[0]))
+    cy=max(7,min(473,y+offset[1]))
+    found=probe(frame,((cx,cy),ref),radius)
+    if found is None:return None
+    u,v=cx+found[0],cy+found[1]
+    shift=u-x,v-y
+    # Reject texture coincidences from the coarse 5x5 correlation.
+    if not 7<=max(map(abs,shift))<=96 or probe(frame,((u,v),ref),0) is None:
+        return None
+    return shift
+
+
 class PaperWatch:
     """Pending poses never reach contact detection. Confirm a new pose in two pairs."""
     def __init__(self,cal,geo=None):
@@ -159,33 +198,84 @@ class PaperWatch:
         self.hand_until=0.
         self.last_full=0.
         self.misses=0
+        self.cursor=self.missing=self.live_probes=self.searches=0
+        self.shift=None
+        self.started=None
 
     def hand(self,now):
-        # Keep the established plane through glove occlusion. Even a few ms
-        # of DDR reads during a dual-hand match can skip the next capture.
         if self.locked:
             self.hand_until=now+.60
-            self.next_check=max(self.next_check,self.hand_until)
             self.misses=0
+
+    def moved(self,frame,now):
+        # Spread reads across leases. A visible original anchor rules out
+        # translation. Glove occlusion alone cannot trigger a pause.
+        ids=tuple(self.refs)
+        k=ids[self.cursor%len(ids)]
+        self.cursor+=1
+        self.live_probes+=1
+        ref=self.refs[k][0]
+        if probe(frame,ref,5) is not None:
+            self.missing=0
+            self.shift=None
+            return False
+        self.missing+=1
+        if self.missing<=len(ids):
+            return False
+        self.searches+=1
+        before=self.shift
+        # Probe all visible rings in this tile. If we already have a
+        # plausible shift, first look for it at a different ring, including
+        # across a tile boundary. Only one search is run per camera lease.
+        count=self.missing-len(ids)-1
+        predicted=before and now-before[0]<.16 and k!=before[1]
+        centre=before[2] if predicted else TILES[(count//len(ids))%len(TILES)]
+        offset=displaced(frame,ref,centre,12 if predicted else 24)
+        if offset is None:return False
+        self.shift=(now,k,offset)
+        if before is None:return False
+        t,j,delta=before
+        # Two different rings, in distinct frames, moving together. Only
+        # this positive evidence prompts stereo refitting while playing.
+        return (k!=j and now-t<.65 and
+                sum((a-b)**2 for a,b in zip(offset,delta))<=12**2 and
+                sum(a*b for a,b in zip(offset,delta))>0)
+
+    def seek(self,now):
+        self.refs={}
+        self.locked=False
+        self.misses=self.missing=self.cursor=0
+        self.shift=self.pending=None
+        self.started=now
+        self.next_check=self.next_fit=now+.06
+        print('paper seek',self.rev,flush=True)
 
     def process(self,frame,now):
         if now<self.next_check:
+            return
+        if self.started is None and self.rev==0:self.started=now
+        if self.locked and self.refs and now<self.hand_until:
+            self.next_check=now+.045
+            if self.moved(frame,now):
+                self.seek(now)
+            elif self.missing>len(self.refs):
+                self.next_check=now+.012
             return
         self.next_check=now+.20
         if self.refs:
             self.probes+=1
             if anchored(frame,self.refs):
+                if not self.locked:
+                    print('paper ready',self.rev,'after_s',round(now-self.started,3),flush=True)
                 self.locked=True
                 self.last_checked=now
-                self.misses=0
+                self.misses=self.missing=0
+                self.shift=None
                 return
             self.misses+=1
             if self.misses<2:
                 return
-            self.refs={}
-            self.locked=False
-            self.misses=0
-            self.next_fit=now+.08
+            self.seek(now)
             return
         if now<self.next_fit:
             return
@@ -245,14 +335,13 @@ class WatchedCapture:
         tables=self.hardware.eyes(token)
         now=time.monotonic()
         if now>=self.watch.next_check:
-            # The matcher receives this frame later. Check the raw colour
-            # tables now so even the first frame of a stroke stays cheap.
+            # The matcher receives this frame later. Use the raw colour
+            # tables to keep even the first frame of a stroke cheap.
             if self.watch.locked:
                 rows=tables['R'][0]
                 if any(r['color']=='yellow' and 60<=r['area_px']<=1100 for r in rows) and any(
                         r['color']=='blue' and r['area_px']>=40 for r in rows):
                     self.watch.hand(now)
-                    return tables
             from vga_driver import BASE, SLOTS
             if self.hardware.token!=token or token['base'] not in SLOTS:
                 raise RuntimeError('Invalid camera lease')

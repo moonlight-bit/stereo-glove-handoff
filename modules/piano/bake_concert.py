@@ -62,18 +62,19 @@ def piano():
     # Below the keyboard, reverse the fronts into a polished, near-black keyslip.
     m=3.5+(x-640)/(NEAR_PITCH+.013*np.maximum(y-FRONT,0))
     gap=np.minimum(m%1,1-m%1)*NEAR_PITCH
-    foot=7+14*g(y-647,38)+14*g(y-670,2)+9*g(y-665,8)+9*lamp
-    foot+=g(y-658,22)*sat(gap/6.)*29+g(y-694,9)*(lamp*11+11*window(x-230))
+    foot=7+14*g(y-456,38)+14*g(y-474,2)+9*g(y-469,8)+9*lamp
+    foot+=g(y-462,22)*sat(gap/6.)*29+g(y-493,9)*(lamp*11+11*window(x-230))
+    foot+=sat((y-494)/25)*(7+8*glint/240+6*g(y-510,70)-12*side)
     grey(sat(y-125),foot)
     # Individual porcelain caps with moulded front lips and ivory-grain sides.
     seam=np.minimum(u%1,1-u%1)*p
     seed=np.array([.965,1.,.99,1.003,.98,1.,.99,1.,.98,1.],dtype='f')[(np.floor(u).astype(int)+1)%10]
     low=FRONT+(seed-1.)*43
-    frontdist=contour(gap-1.45, np.minimum(639-y,y-FRONT+9),4.)
+    frontdist=contour(gap-1.45, np.minimum(450-y,y-FRONT+9),4.)
     gl=g(x-325,375)+.4*g(x-974,111)
-    fv=122+29*gl+19*g(y-592,39)-43*g(y-563,10)-43*g(y-642,9)
-    fv=(fv+27*g(frontdist-2,1.4)-49*g(frontdist,1.5)+28*g(y-632,2))
-    surface(inside(y-598,58),6,5,5)
+    fv=122+29*gl+19*g(y-423,25)-43*g(y-404,6)-43*g(y-452,6)
+    fv=(fv+27*g(frontdist-2,1.4)-49*g(frontdist,1.5)+28*g(y-446,2))
+    surface(inside(y-423,35),6,5,5)
     grey(sat(frontdist*S+.4),fv)
     # Lacquered key surfaces. Specular bevels on both sides separate the keys.
     rim=contour(seam-1.14,np.minimum(y-REAR,low-y),4)
@@ -88,6 +89,9 @@ def piano():
     sharps=[c/PITCH for c in BLACK_CENTERS]
     end=project(0,BLACK_FRONT/DEPTH)[1]
     j=.5*BLACK_WIDTH/PITCH
+    # Adjacent octaves are visual context only. IDs remain 1..12.
+    sharps += [c+d for d in (-7,7) for c in sharps if -4.4<c+d<11.4]
+    v*=1-.40*sat(np.maximum(-u,u-7)*.9)
     for c in sharps:
         dx=(u-c)*p
         dist=contour((j*p)-abs(dx-9),end-y+7,6)
@@ -100,8 +104,8 @@ def piano():
     # Glossy black key shells. The shoulder narrows toward the crown.
     for i,c in enumerate(sharps):
         a=round(640+(c-3.5)*NEAR_PITCH)
-        l=max(0,a-170)*S
-        r=min(W,a+170)*S
+        l=max(0,a-198)*S
+        r=min(W,a+198)*S
         xx=x[:,l:r]
         dx=xx-640-(c-3.5)*p
         k=dx/(j*p)
@@ -125,7 +129,7 @@ def piano():
             part=image[:,l:r,b]
             part*=1-sat(base+.5)*.68
             part+=mask*(tone*f-part)
-        ids[:,l:r][mask>.5]=i+8
+        ids[:,l:r][mask>.5]=i+8 if i<5 else 0
     image*=1-.15*side[:,:,None]**3
     image+=rng.standard_normal((S*H,S*W,1)).astype('f')*1.73
     return Image.fromarray(np.clip(image,0,255).astype('uint8')), Image.fromarray(ids)
@@ -169,7 +173,7 @@ def emboss(im):
     for i,note in enumerate(WHITE):
         x=round(S*(640+(i-3)*NEAR_PITCH))
         for off,color in ((1,'#cdc6b8'),(0,'#494847')):
-            d.text((x,(602+off)*S),note,font=font('times.ttf',24),anchor='mm',fill=color)
+            d.text((x,(426+off)*S),note,font=font('times.ttf',20),anchor='mm',fill=color)
 
 
 def glyphs():
@@ -194,11 +198,16 @@ def glyphs():
                   ('untracked',gold,'请抬起两指'),('lost',gold,'请让贴纸朝向相机'),
                   ('wrong_key',red,'请按金色琴键'),('wrong_finger',red,'音对了，请换指')]:
         word(k,s,24,c,'msyhbd.ttc')
-    for i in (2,3):
-        word('name'+str(i),'食指' if i==2 else '中指',24,ivory,'msyhbd.ttc')
+    for i in range(1,6):
+        word('name'+str(i),('拇指','食指','中指','无名指','小指')[i-1],24,ivory,'msyhbd.ttc')
     for n in NOTES:
         word('goal'+n,n,50,gold,'times.ttf')
         word('small'+n,n,23,muted,'times.ttf')
+    word('together','请同时落键',24,gold,'msyhbd.ttc')
+    word('lift2','已通过，请抬高食指',24,jade,'msyhbd.ttc')
+    word('lift3','已通过，请抬高中指',24,jade,'msyhbd.ttc')
+    word('chord','和弦',24,ivory,'msyhbd.ttc')
+    word('watch','指法示范',24,ivory,'msyhbd.ttc')
     word('next','下一音',17,muted)
     word('live','实 时 跟 随',16,jade)
     word('demo','模 拟 演 示',16,gold)
@@ -208,12 +217,23 @@ def glyphs():
     word('seeking','纸 面 定 位 中',16,gold)
     word('paper','请露出纸上圆环',24,ivory,'msyhbd.ttc')
     word('stopped','本次练习已结束',24,ivory,'msyhbd.ttc')
+    word('fault','双目采集中断',24,red,'msyhbd.ttc')
+    word('check_camera','请检查相机与采集日志',24,gold,'msyhbd.ttc')
     word('offline','采 集 已 停 止',16,muted)
     word('resume','请重新启动练习',24,gold,'msyhbd.ttc')
+    word('session','练习小结',27,gold,'msyhbd.ttc')
+    word('summary_hint','只统计可判定的动作，双音按一步计',17,muted)
+    for k,title in [('rounds','完成轮数'),('hits','正确步数'),('wrong_notes','错键'),
+                    ('wrong_digits','错指'),('unsynced','双音未同步'),('spread','双音平均时差')]:
+        word(k,title,19,ivory)
+    for n in '0123456789-':
+        word('count'+n,n,40,ivory,'arialbd.ttf')
+    word('unit_ms','ms',18,muted,'arial.ttf')
+    word('plus','+',20,muted,'arialbd.ttf')
     for role,c,bg,r in [('aim',gold,'#764512',22),('contact',jade,'#0a444c',15),
                         ('wait',muted,'#424648',13),('finger',gold,'#252322',15),
                         ('match',jade,'#085948',22),('miss',red,'#7b2319',15)]:
-        for i in (2,3):
+        for i in range(1,6):
             w=2*(r+12)
             im=Image.new('RGBA',(S*w,S*w))
             d=ImageDraw.Draw(im)

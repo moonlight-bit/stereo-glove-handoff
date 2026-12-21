@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <cmath>
 #ifdef __ARM_NEON
 #include <arm_neon.h>
 #endif
@@ -94,24 +95,107 @@ extern "C" void compile565(const unsigned* src,int w,int h,short* limits) {
     }
 }
 
-// Retarget a projected Shadow Hand finger between a pad and the palm.
-// The pad stays fixed. A row-wise affine adjustment fits the proximal end
-// to its knuckle. Blank top/bottom margins do not stretch the fingertip.
-extern "C" int sprite565(Pixel* dst,const unsigned* src,int w,int h,int x,int y,
-                         int opacity,int pad,int length,int dx,int dy,int* box,
-                         const short* limits,unsigned* rows) {
-    if (w<=0 || w>W || h<=0 || h>H || opacity<=0 || opacity>32 ||
-        length<0 || length+dy<0 || (length && length+dy<16)) return 0;
-    int x0=W,x1=0,y0=H,y1=0;
-    int last=std::min(H-y,h+dy);
-    for (int row=std::max(0,-y);row<last;++row) {
-        int off=length?std::max(0,std::min(row-pad,length+dy)):0;
-        int sx=x+(off?dx*off/(length+dy):0);
-        int sy=row-(off?dy*off/(length+dy):0);
-        int lo=std::max(0,-sx),hi=std::min(w,W-sx);
-        if (lo>=hi || sy<0 || sy>=h) continue;
-        auto in=src+sy*w;
-        auto run=limits+sy*2*RUNS;
+// The body of the tracked hand translates as a unit. Split each run at
+// its longest opaque span just once. Edge pixels still use normal blending.
+extern "C" void prepare_palm565(const unsigned* src,int w,int h,
+                                const short* limits,short* bands) {
+    for (int y=0;y<h;++y,src+=w,limits+=2*RUNS,bands+=4*RUNS) {
+        for (int i=0;i<RUNS;++i) {
+            auto band=bands+4*i;
+            int b=band[3]=limits[2*i+1];
+            if (!b) break;
+            int a=band[0]=limits[2*i];
+            band[1]=band[2]=a;
+            for (int j=a,start=a;j<b;++j) {
+                if ((src[j]>>16)!=32) start=j+1;
+                else if (j+1-start>band[2]-band[1]) {
+                    band[1]=start;
+                    band[2]=j+1;
+                }
+            }
+        }
+    }
+}
+
+extern "C" void palm565(Pixel* dst,const unsigned* src,const Pixel* solid,
+                       int w,int h,int sx,int sy,const short* bands,unsigned* rows) {
+    const int lo=std::max(0,-sx),hi=std::min(w,W-sx);
+    for (int y=std::max(0,-sy);y<std::min(h,H-sy);++y) {
+        auto band=bands+4*RUNS*y;
+        auto out=dst+(y+sy)*W;
+        for (int i=0;i<RUNS && band[3];++i,band+=4) {
+            int a=std::max(lo,int(band[0])),b=std::min(hi,int(band[3]));
+            if (a>=b) continue;
+            int first=std::min(b,std::max(a,int(band[1])));
+            int last=std::min(b,std::max(a,int(band[2])));
+            if (first>a) scanline(out+(sx+a),src+y*w+a,first-a,32);
+            if (last>first) std::memcpy(out+(sx+first),solid+y*w+first,(last-first)*sizeof(Pixel));
+            if (last<b) scanline(out+(sx+last),src+y*w+last,b-last,32);
+            rows[y+sy]|=touched(sx+a,sx+b);
+        }
+    }
+}
+
+// Rotate a complete articulated mesh about the MCP. Only its longitudinal
+// projection changes with reach. Avoid shearing the fingertip and knuckle.
+// Each of the seven moving digits owns one scratch image. The inverse
+// transform is relative to the knuckle, so a translated finger can reuse
+// its sampled rows. Only compute rows that are actually on the screen.
+extern "C" void joint565(Pixel* dst,const unsigned* src,int w,int h,int ox,int oy,
+                         int x,int y,int tx,int ty,int dx,int dy,int opacity,unsigned* rows,
+                         unsigned* scratch,int stride,int* spans,int changed) {
+    double l=std::hypot(tx,ty),d=std::hypot(dx,dy);
+    if(l<1 || d<1 || opacity<1 || opacity>32 || stride<1)return;
+    double ax=dx/d,ay=dy/d,bx=tx/l,by=ty/l;
+    double scale=std::max(.78,std::min(1.20,d/l));
+    int left=W,right=-W,top=H,bottom=-H;
+    for(int i:{ox,ox+w})for(int j:{oy,oy+h}){
+        double u=(i*bx+j*by)*scale,v=j*bx-i*by;
+        int a=int(ax*u-ay*v),b=int(ay*u+ax*v);
+        left=std::min(left,a-2);right=std::max(right,a+3);
+        top=std::min(top,b-2);bottom=std::max(bottom,b+3);
+    }
+    if(right-left>stride || bottom-top>stride)return;
+    if(changed)std::fill(spans,spans+2*stride,-1);
+    if(x+right<=0 || x+left>=W)return;
+    const int xx=std::lround(4096*(ax*bx/scale+ay*by));
+    const int xy=std::lround(4096*(ay*bx/scale-ax*by));
+    const int yx=std::lround(4096*(ax*by/scale-ay*bx));
+    const int yy=std::lround(4096*(ay*by/scale+ax*bx));
+    const int width=right-left;
+    const int start=x+left;
+    for(int j=std::max(96-y,top);j<std::min(H-y,bottom);++j){
+        int* range=spans+2*(j-top);
+        unsigned* line=scratch+stride*(j-top);
+        if(range[0]<0){
+            int u=xx*left+xy*j-4096*ox+2048;
+            int v=yx*left+yy*j-4096*oy+2048;
+            int a=width,b=0;
+            for(int i=0;i<width;++i,u+=xx,v+=yx){
+                unsigned p=0;
+                if(unsigned(u>>12)<unsigned(w) && unsigned(v>>12)<unsigned(h))
+                    p=src[(v>>12)*w+(u>>12)];
+                line[i]=p;
+                if(p){a=std::min(a,i);b=i+1;}
+            }
+            range[0]=a;range[1]=b;
+        }
+        int a=std::max(-start,range[0]),b=std::min(W-start,range[1]);
+        if(a>=b)continue;
+        scanline(dst+((y+j)*W+start+a),line+a,b-a,opacity);
+        if(rows)rows[y+j]|=touched(start+a,start+b);
+    }
+}
+
+// Fixed-position hand base and UI sprites.
+extern "C" void tile565(Pixel* dst,const unsigned* src,int w,int h,int sx,int y,
+                        int opacity,const short* limits,unsigned* rows) {
+    if (w<=0 || w>W || h<=0 || h>H || opacity<=0 || opacity>32) return;
+    const int lo=std::max(0,-sx),hi=std::min(w,W-sx);
+    if (lo>=hi) return;
+    for (int row=std::max(0,-y);row<std::min(H-y,h);++row) {
+        auto in=src+row*w;
+        auto run=limits+row*2*RUNS;
         auto out=dst+(y+row)*W;
         for (int i=0;i<RUNS && run[2*i+1];++i) {
             int a=std::max(lo,int(run[2*i])),b=std::min(hi,int(run[2*i+1]));
@@ -119,13 +203,7 @@ extern "C" int sprite565(Pixel* dst,const unsigned* src,int w,int h,int x,int y,
             scanline(out+(sx+a),in+a,b-a,opacity);
             if (rows) rows[y+row]|=touched(sx+a,sx+b);
         }
-        x0=std::min(x0,sx+lo);
-        x1=std::max(x1,sx+hi);
-        y0=std::min(y0,y+row);
-        y1=std::max(y1,y+row+1);
     }
-    box[0]=x0; box[1]=y0; box[2]=x1; box[3]=y1;
-    return x0<x1 && y0<y1;
 }
 
 extern "C" void light565(Pixel* dst,const std::uint8_t* ids,int key,int color,

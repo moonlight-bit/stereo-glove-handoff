@@ -4,6 +4,53 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <cstring>
+
+// Query a single printed target in the right eye of a leased R|L frame.
+// The 14x14 reference is the green channel of a confirmed stereo fit.
+// This is only a motion hint. No 2-D match can authorize a new plane.
+extern "C" int paper_probe(const uint16_t *frame, const uint8_t *ref,
+                            int cx, int cy, int radius) {
+    if (!frame || !ref || radius<0 || radius>96 || cx<7 || cx>633 || cy<7 || cy>473)
+        return -1;
+    const int left=std::max(0,cx-7-radius), top=std::max(0,cy-7-radius);
+    const int w=std::min(640,cx+7+radius)-left;
+    const int h=std::min(480,cy+7+radius)-top;
+    // Never walk mapped DDR repeatedly in the inner loop.
+    uint8_t image[206*206];
+    uint16_t line[206];
+    for (int y=0;y<h;++y) {
+        std::memcpy(line,frame+(top+y)*1280+left,w*sizeof(*line));
+        for (int x=0;x<w;++x) image[y*w+x]=(line[x]>>5)&63;
+    }
+    const int step=radius>5 ? 3 : 1;
+    int n=0, sum=0, sq=0;
+    for (int y=0;y<14;y+=step) for (int x=0;x<14;x+=step) {
+        const int a=ref[14*y+x];
+        ++n; sum+=a; sq+=a*a;
+    }
+    const int variance=n*sq-sum*sum;
+    if (variance<=n*n) return -1;
+    double best=radius>5 ? .76*.76 : .72*.72;
+    int result=-1;
+    for (int j=0;j<=h-14;++j) for (int i=0;i<=w-14;++i) {
+        int s=0,q=0,dot=0;
+        for (int y=0;y<14;y+=step) {
+            const uint8_t *p=image+(j+y)*w+i;
+            for (int x=0;x<14;x+=step) {
+                const int b=p[x];
+                s+=b; q+=b*b; dot+=b*ref[y*14+x];
+            }
+        }
+        int cov=n*dot-s*sum,var=n*q-s*s;
+        if (cov>0 && var>n*n && double(cov)*cov>best*variance*var) {
+            result=(top+j+7)*640+left+i+7;
+            if (radius<=5) return result;
+            best=double(cov)*cov/(double(variance)*var);
+        }
+    }
+    return result;
+}
 
 namespace {
 constexpr double rad = 3.14159265358979323846 / 180.;
@@ -77,8 +124,10 @@ extern "C" int pad_point(const double *xyz, const double *r, const double *origi
 // One independent latch per finger. Events 1=down, 2=up, 3=tracking loss.
 // An ambiguous contact consumes the stroke. Sliding into a valid key never retriggers.
 struct Contact {
-    int armed=0, key=-1, valid=0;
+    int armed=0, key=-1, valid=0, pending=-1;
     double last=0, height=0;
+    double contact_level=1e6;
+    int lifted=0, relative=0;
 };
 extern "C" int contact_bytes() {return sizeof(Contact);}
 extern "C" void init_contact(Contact *s) {*s=Contact{};}
@@ -100,8 +149,8 @@ static int strike(double x, double y, const double *cfg) {
 }
 
 // Distinct symbol so a stale seven-key library cannot silently score a new sheet.
-extern "C" int contact_step12(Contact *s, double now, const double *p, const double *cfg,
-                              int *key) {
+static int contact(Contact *s, double now, const double *p, const double *cfg,
+                   int *key, int skipped, bool orange) {
     // cfg: width, depth, seam margin, down, up, timeout (seconds),
     // black front, half-width and five centres, all measured in mm.
     *key=s->key;
@@ -109,22 +158,58 @@ extern "C" int contact_step12(Contact *s, double now, const double *p, const dou
         *s=Contact{};
         if (*key>=0) return 3;
     }
+    const int pending=s->pending;
+    s->pending=-1;
     if (!p) {
         s->armed=0;
+        s->lifted=0;
+        s->relative=0;
         return 0;
     }
+    const bool confirmed=pending>=0 && !skipped && now>s->last && now-s->last<=.022;
     const bool downwards=s->valid && now>s->last && p[2]<s->height;
+    // Orange pad height can read several mm below the fitted plane. Estimate
+    // a local contact level from two neighbouring actual samples, never from
+    // a single low outlier. Do not carry a lift through a missing frame.
+    if (orange && s->key>=0 && !skipped && now>s->last && now-s->last<=.022) {
+        const double pair=std::max(p[2],s->height);
+        if (pair<=cfg[3]) s->contact_level=std::min(s->contact_level,std::max(-4.5,pair));
+        const double threshold=std::max(cfg[3]+2.5,s->contact_level+7.5);
+        s->lifted=p[2]>=threshold ? s->lifted+1 : 0;
+    } else s->lifted=0;
     s->last=now; s->height=p[2]; s->valid=1;
-    if(p[2]>=cfg[4]) {
+    if(p[2]>=cfg[4] || s->lifted>=3) {
         s->armed=1;
+        s->relative=p[2]<cfg[4];
+        s->contact_level=1e6;
+        s->lifted=0;
         if(s->key>=0) {s->key=-1; return 2;}
     } else if(p[2]<=cfg[3] && s->key<0) {
         bool ready=s->armed;
         s->armed=0;
-        if(!ready || !downwards) return 0;
+        if(!confirmed && (!ready || !downwards)) return 0;
         const int n=strike(p[0],p[1],cfg);
-        if(n<0) return 0;
+        if(n<0 || (confirmed && n!=pending)) return 0;
+        // A one-frame hole across the threshold needs a second real
+        // observation in the same key. No event on the gap itself.
+        // After a low lift, reject a single noisy dip back across down_mm.
+        // It must still be the same key in the very next measured sample.
+        if(skipped || (s->relative && !confirmed)) {s->pending=n; return 0;}
+        s->relative=0;
         s->key=n; *key=n; return 1;
+    } else if (s->relative && (confirmed || p[2]>=cfg[3]+2.5)) {
+        // A rejected single dip is still the same hover. The next descent
+        // will need two measured contacts again.
+        s->armed=1;
     }
     return 0;
+}
+extern "C" int contact_sample12(Contact *s,double now,const double *p,const double *cfg,int *key,int skipped) {
+    return contact(s,now,p,cfg,key,skipped,false);
+}
+extern "C" int contact_orange12(Contact *s,double now,const double *p,const double *cfg,int *key,int skipped) {
+    return contact(s,now,p,cfg,key,skipped,true);
+}
+extern "C" int contact_step12(Contact *s,double now,const double *p,const double *cfg,int *key) {
+    return contact_sample12(s,now,p,cfg,key,0);
 }

@@ -10,6 +10,10 @@ def pad_config(config):
     for eye in ('R','L'):
         split = 5 if eye=='R' else 7
         config[eye]['red']['h_max'] = split-1
+        # The proximal green disc can sit in the wrist shadow (V around
+        # 100 in the dimmer eye). Keep stereo, shape and area gates.
+        if 'green' in config[eye]:
+            config[eye]['green']['v_min'] = 78
         config[eye]['yellow'] = dict(h_min=split,h_max=23,s_min=100,v_min=85)
     return config
 
@@ -88,6 +92,38 @@ def locate_pads(geo,spots_by_eye,doc,allow_single=False):
     return dict(index=pairs[0][1],middle=pairs[0][2])
 
 
+class PipelineOutput:
+    """One pending packet. Publish during the next right-eye PL scan."""
+    def __init__(self,write,feed=None):
+        from collections import deque
+        self.write=write
+        self.feed=feed
+        self.pending=None
+        self.latency=deque(maxlen=6000)
+
+    def __call__(self,doc):
+        if self.pending is not None:
+            raise RuntimeError('Unpublished camera sample')
+        self.pending=doc
+
+    def flush(self):
+        doc,self.pending=self.pending,None
+        if doc is None:return
+        if time.monotonic()-doc['monotonic']>.05:
+            doc=dict(doc,status='expired',degrees={},filtered_degrees={},xyz_mm={},uv={},pad_uv=[])
+        elif self.feed is not None and 'pad_uv' in doc:
+            # Use the otherwise idle interval while the PL processes the
+            # next right eye, not the CPU that is rendering the lesson.
+            decode(doc)
+        data=self.write(doc)
+        if self.feed is not None:
+            # Older field installs of vga_joints.Output returned None.
+            if data is None:
+                data=self.write.encode(doc).encode('utf8')
+            self.feed.send(data)
+        self.latency.append((time.monotonic()-doc['monotonic'])*1000)
+
+
 class PadMatcher:
     def __init__(self,matcher,watch=None):
         self.matcher = matcher
@@ -95,7 +131,7 @@ class PadMatcher:
 
     def process(self,raw,now):
         doc = self.matcher.process(raw,now)
-        # The teaching process on the other core triangulates this same-frame payload.
+        # Keep raw same-frame observations available to standalone readers.
         doc['pad_uv'] = pixels(raw) if doc.get('status') in ('both','partial') else []
         if self.watch is not None:
             stamp=time.monotonic()
@@ -132,6 +168,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--frames',type=int,default=0)
     parser.add_argument('--trace',type=Path)
+    parser.add_argument('--session-fd',type=int,help=argparse.SUPPRESS)
     parser.add_argument('--follow-paper',type=Path,metavar='KEYS')
     args = parser.parse_args()
     if args.frames<0 or (not args.frames and args.trace):
@@ -143,8 +180,14 @@ def main():
     if args.follow_paper:
         from paper_follow import PaperWatch, WatchedCapture
         watch=PaperWatch(json.loads(args.follow_paper.read_text()))
-    matcher = PadMatcher(v.Matcher(base/'stereo_vga5.npz','dual',glare=True),watch)
+    matcher = PadMatcher(v.Matcher(base/'stereo_vga5.npz','dual',glare=True,allow_gbr=True),watch)
     output = v.Output(Path('/dev/shm/joints.json'))
+    feed=None
+    if args.session_fd is not None:
+        import socket
+        from observe import FrameQueue
+        prepare()
+        feed=FrameQueue(socket.socket(fileno=args.session_fd))
     stop = [False]
     def request_stop(*unused):
         stop[0] = True
@@ -153,19 +196,35 @@ def main():
     trace = args.trace.open('x') if args.trace else None
     hw = None
     try:
-        hw = v.open_hardware(pad_config(v.config(base/'glove_pclk5.json')),pclk=True)
+        hw = v.open_hardware(pad_config(v.config(base/'glove_pclk5.json')),pclk=True,hold_sof=False)
         if hw.control.read(0x58)!=10:
             raise RuntimeError('Expected profile 5')
         stream=WatchedCapture(hw,watch) if watch else hw
-        result = v.run(stream,'dual',matcher,output,args.frames,v.stop_check(stop,not args.frames),trace)
+        hw.on_right=matcher.matcher.prepare_right
+        pipeline=PipelineOutput(output,feed) if not args.frames else None
+        if pipeline:
+            hw.on_start=pipeline.flush
+        result = v.run(stream,'dual',matcher,pipeline or output,args.frames,v.stop_check(stop,not args.frames),trace)
+        if pipeline:
+            pipeline.flush()
+            import numpy as np
+            ms=result['ms_p50_p95_p99']
+            ms['enqueue']=ms.pop('publish')
+            ms['lease_to_enqueue']=ms.pop('lease_to_output')
+            ms['lease_to_output']=np.percentile(list(pipeline.latency),[50,95,99]).round(3).tolist()
         if watch:
-            result['paper']=dict(scans=watch.scans,probes=watch.probes,locks=watch.rev)
+            result['paper']=dict(scans=watch.scans,probes=watch.probes,locks=watch.rev,
+                                 live_probes=watch.live_probes,searches=watch.searches)
+        if feed:
+            result['session_drops']=feed.dropped
     finally:
         if hw is not None:
             hw.close()
         if trace:
             trace.close()
         output.close()
+        if feed:
+            feed.sock.close()
     print(json.dumps(result),flush=True)
 
 

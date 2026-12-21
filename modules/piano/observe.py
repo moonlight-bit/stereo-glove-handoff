@@ -2,11 +2,71 @@
 import argparse
 import json
 import math
+import select
 import sys
 import time
 from pathlib import Path
 
 SOURCE = Path('/dev/shm/joints.json')
+
+
+class CaptureFault(RuntimeError):
+    """The publisher stopped or no longer delivers fresh, advancing frames."""
+
+
+class FrameQueue:
+    """Local coach/marker IPC. Never block the camera on a slow display.
+
+    Connected Unix datagrams preserve message boundaries without opening a
+    port or a filesystem socket. The publisher still replaces joints.json.
+    """
+    def __init__(self,sock):
+        self.sock=sock
+        self.sock.setblocking(False)
+        self.dropped=0
+
+    def send(self,data):
+        try:
+            self.sock.send(data)
+        except (BlockingIOError,ConnectionRefusedError,ConnectionResetError,BrokenPipeError):
+            # A missing frame is handled by the source-ID/expiry checks.
+            self.dropped+=1
+
+    def receive(self,timeout=0.):
+        if timeout>0 and not select.select([self.sock],[],[],timeout)[0]:
+            return None
+        try:
+            return self.sock.recv(65536)
+        except BlockingIOError:
+            return None
+
+    def discard_startup(self):
+        # Screen and calibration may take seconds to load. Do not deliver
+        # their backlog as the first notes of a new lesson.
+        while self.receive():
+            pass
+
+
+class CaptureGuard:
+    def __init__(self,process,feed=None):
+        self.process=process
+        self.feed=feed
+        self.begin()
+
+    def begin(self,grace=2.5):
+        self.deadline=time.monotonic()+grace
+        self.next_poll=0.
+
+    def check(self,now,advanced=False):
+        if now>=self.next_poll:
+            self.next_poll=now+.08
+            status=self.process.poll()
+            if status is not None:
+                raise CaptureFault('Camera process exited (status %s)'%status)
+        if advanced:
+            self.deadline=now+2.5
+        elif now>=self.deadline:
+            raise CaptureFault('No advancing camera frames for 2.5 s')
 
 
 def text(path):
@@ -38,7 +98,7 @@ def newer(row,previous):
             and row['capture_boundary_timestamp_us']>previous['capture_boundary_timestamp_us'])
 
 
-def observations(seconds,path=SOURCE):
+def observations(seconds,path=SOURCE,guard=None):
     """One producer session only. Recording includes partial and entirely missing observations."""
     deadline=time.monotonic()+seconds
     previous=None
@@ -47,7 +107,11 @@ def observations(seconds,path=SOURCE):
             row=json.loads(path.read_text(encoding='utf8'))
         except (OSError,ValueError):
             row=None
-        if fresh(row,time.monotonic()) and newer(row,previous):
+        now=time.monotonic()
+        advanced=fresh(row,now) and newer(row,previous)
+        if guard:
+            guard.check(now,advanced)
+        if advanced:
             previous=row
             yield row
         time.sleep(.002)

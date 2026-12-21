@@ -13,6 +13,8 @@ FILES="""Makefile core.cpp hand565.cpp piano.py key_layout.py observe.py exercis
 fixtures.py practice.py j6.py coach.py orange.py display565.py teaching_view.py benchmark.py calibrate.py
 locate.py check_sheet.py evaluate.py paper.py reference.cjs stage.py
 concert.py tracking.py paper_follow.py bake_shadow.py bake_concert.py
+posture.py repertoire.py perform.py preview_audio.py test_music.py score_editor.html stereo_budget.py
+scores/joy-five.csv scores/joy-duet.csv scores/chord-check.csv MUSIC.md
 concert/SHADOW_LICENSE.txt concert/shadow.json concert/shadow.png
 concert/glyphs.json concert/glyphs.png concert/grand.png concert/keys.png
 test_piano.py test_screen.py test_paper.py README.md J6.md J6_trials.json stage_j6.py

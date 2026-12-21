@@ -1,9 +1,9 @@
 """Projection shared by the offline instrument and the board. Input in key units."""
 from key_layout import aim, PITCH, DEPTH, BLACK, BLACK_CENTERS, BLACK_FRONT, BLACK_WIDTH
 
-REAR, FRONT = 126., 557.
-FAR_PITCH, NEAR_PITCH = 136., 165.
-LIFT = 25.
+REAR, FRONT = 126., 398.
+FAR_PITCH, NEAR_PITCH = 85., 104.
+LIFT = 17.
 
 
 def project(u,v):
@@ -30,4 +30,4 @@ def fingertip(u,v,z):
         dx=min(abs(u*PITCH-c) for c in BLACK_CENTERS)
         edge=min(BLACK_WIDTH*.5-dx,v*DEPTH-BLACK_FRONT)
         rise=LIFT*max(0.,min(1.,.5+.25*edge))
-    return x,max(151,y-round(rise+1.55*max(0.,min(50.,z))))
+    return x,max(151,y-round(rise+1.14*max(0.,min(50.,z))))

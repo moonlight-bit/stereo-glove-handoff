@@ -1,7 +1,8 @@
 """Board-only J6 guided setup and live lesson. The loaded overlay must already be qualified."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import json
+import socket
 from pathlib import Path
 import subprocess
 import sys
@@ -13,36 +14,61 @@ from calibrate import fit, fit_plane
 from display565 import Screen, label
 from j6 import ROOT, display
 from key_layout import aim
-from observe import observations
+from observe import CaptureFault, CaptureGuard, FrameQueue, observations
 from orange import decode,prepare
 from piano import BASE, Engine, NAMES, load
 from practice import run
+from repertoire import read_score
 from teaching_view import INK, GOLD, TEAL, GREEN, RED
 
 
 @contextmanager
-def joints(orange=False,follow_paper=None):
+def joints(orange=False,follow_paper=None,queue_frames=False):
+    with ExitStack() as stack:
+        feed=None
+        args=[]
+        if orange and queue_frames:
+            rx,tx=socket.socketpair(socket.AF_UNIX,socket.SOCK_DGRAM)
+            stack.enter_context(rx)
+            stack.enter_context(tx)
+            feed=FrameQueue(rx)
+            args=[tx.fileno()]
+        with publisher(orange,follow_paper,feed,args) as guard:
+            yield guard
+
+
+@contextmanager
+def publisher(orange,follow_paper,feed,fds):
     cmd = [sys.executable,'-B','-u',str(ROOT/'integration/software/ps/vga_joints.py'),
-           '--mode','dual','--pclk','--frames','0','--stop-on-stdin',
+           '--mode','dual','--pclk','--frames','0','--stop-on-stdin','--free-running',
            '--calibration',str(ROOT/'handoff/calibration/stereo_vga5.npz')]
     if orange:
         cmd = [sys.executable,'-B','-u',str(BASE/'orange.py')]
+        if feed:
+            cmd.extend(['--session-fd',str(fds[0])])
         if follow_paper:
             cmd.extend(['--follow-paper',str(follow_paper)])
-    p = subprocess.Popen(cmd,stdin=subprocess.PIPE)
+    p = subprocess.Popen(cmd,stdin=subprocess.PIPE,pass_fds=fds)
+    guard=CaptureGuard(p,feed)
     try:
         start = time.monotonic()
-        for row in observations(15):
+        guard.begin(16.)
+        for row in observations(15,guard=guard):
             if row['monotonic'] >= start and p.poll() is None:
                 break
         else:
-            raise RuntimeError('No fresh PCLK frames')
-        yield
+            raise CaptureFault('No fresh PCLK frames at startup')
+        yield guard
     finally:
         # EOF lets the marker owner drain the current frame and return its lease.
         p.stdin.close()
-        if p.wait() != 0:
-            raise RuntimeError('Sensor process failed, inspect its log before retrying')
+        try:
+            status=p.wait(timeout=4)
+        except subprocess.TimeoutExpired:
+            # Never kill a process mid-transaction or start another DMA owner.
+            raise CaptureFault('Camera drain timed out. Check the DMA owner before retrying')
+        if status!=0 and not isinstance(sys.exc_info()[1],CaptureFault):
+            raise CaptureFault('Sensor process failed, inspect its log before retrying')
 
 
 GRAB = [sys.executable,'-B',str(ROOT/'calibration/grab_preview.py')]
@@ -188,7 +214,7 @@ def pad_calibration(sheet,samples):
     return cal
 
 
-def guide(sink,sheet,forward,orange=False):
+def guide(sink,sheet,forward,orange=False,guard=None):
     screen = Screen(load(BASE/'exercise.json'),'LIVE CALIBRATION')
     def show(message,tint):
         screen.stamp(0,0,label(1280,96,message,29,tint,INK,44,24))
@@ -200,7 +226,8 @@ def guide(sink,sheet,forward,orange=False):
     try:
         show('Show both fingers     /     Aim at the C4 and D4 marks',TEAL)
         consecutive = 0
-        for row in observations(60):
+        if guard:guard.begin()
+        for row in observations(60,guard=guard):
             if orange:decode(row)
             ok = row.get('status')=='both' and (not orange or len(row.get('pad_xyz_mm',{}))==2)
             consecutive = consecutive+1 if ok else 0
@@ -210,11 +237,15 @@ def guide(sink,sheet,forward,orange=False):
             raise ValueError('Both fingers not acquired')
         for phase,phrase in [('touch','Touch both marks on C4 and D4'),('hover','Lift both fingertips 2 cm')]:
             for t in range(6,0,-1):
+                if guard:
+                    guard.begin()
+                    guard.check(time.monotonic())
                 show('%s     /     Hold still in %d s'%(phrase,t),GOLD)
                 time.sleep(1)
             show('Hold still     /     Recording both fingers',TEAL)
             samples[phase] = {k:[] for k in NAMES}
-            for row in observations(2):
+            if guard:guard.begin()
+            for row in observations(2,guard=guard):
                 if orange:decode(row)
                 if row.get('status')!='both' or not all(k in row['degrees'] for k in NAMES):
                     continue
@@ -252,6 +283,7 @@ def main():
     parser.add_argument('--orange',action='store_true',help='measure both extra orange pad stickers during setup')
     parser.add_argument('--fixed-paper',action='store_true',help='use the saved plane without tracking paper motion')
     parser.add_argument('--seconds',type=int,default=120)
+    parser.add_argument('--score',type=Path,default=BASE/'exercise.json')
     args = parser.parse_args()
     if args.seconds<=0 or (not args.play and (not args.out or args.out.exists())):
         parser.error('Use a positive duration and a new --out for paper or setup')
@@ -273,16 +305,37 @@ def main():
     if orange:
         prepare()
     follow=args.play if orange and not args.fixed_paper else None
-    with display() as sink, joints(orange,follow):
-        if args.setup:
-            cfg = guide(sink,cfg,args.forward,args.orange)
-            save(args.out,cfg)
-            # The next Screen has different static content.
-            sink.pages.previous = [None]*4
-            sink.flips = sink.busy = 0
-            sink.initial = sink.health()
-        print(json.dumps(run(cfg,load(BASE/'exercise.json'),live_seconds=args.seconds,display=sink,
-                             follow_paper=bool(follow))),flush=True)
+    score=read_score(args.score,live=True)
+    with display() as sink:
+        view=None
+        if args.play:
+            # Do expensive sprite decoding before starting the frame queue.
+            view=Screen(score,'LIVE JOINTS')
+            view.paint(('paper' if follow else 'untracked',view.steps[0],{},None,None,0),{})
+            sink.present(view)
+            sink.finish(1.)
+            sink.flips=sink.busy=0
+            sink.initial=sink.health()
+        try:
+            with joints(orange,follow,queue_frames=bool(args.play)) as guard:
+                if args.setup:
+                    cfg = guide(sink,cfg,args.forward,args.orange,guard)
+                    save(args.out,cfg)
+                    # The next Screen has different static content.
+                    sink.pages.previous = [None]*4
+                    sink.flips = sink.busy = 0
+                    sink.initial = sink.health()
+                print(json.dumps(run(cfg,score,live_seconds=args.seconds,display=sink,
+                                     follow_paper=bool(follow),guard=guard,view=view)),flush=True)
+        except CaptureFault as exc:
+            print(json.dumps(dict(status='capture_fault',reason=str(exc))),flush=True)
+            sink.finish(1.)
+            sink.pages.previous=[None]*4
+            screen=Screen(score,'LIVE JOINTS')
+            screen.paint(('fault',score['notes'][0],{},[None,None],set(),0),{})
+            sink.present(screen)
+            sink.finish(1.)
+            raise
 
 
 if __name__=='__main__':
