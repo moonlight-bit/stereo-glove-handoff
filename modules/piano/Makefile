@@ -11,5 +11,5 @@ build/refs.jsonl:
 	node reference.cjs > build/refs.jsonl.tmp
 	mv build/refs.jsonl.tmp build/refs.jsonl
 test: build/libpiano.so build/refs.jsonl
-	python3 -B -m unittest -v test_piano test_paper test_screen test_music
+	python3 -B -m unittest -v test_piano test_paper test_screen test_music test_four test_capacity test_mat test_wide
 .PHONY: test

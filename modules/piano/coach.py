@@ -74,7 +74,7 @@ def publisher(orange,follow_paper,feed,fds):
 GRAB = [sys.executable,'-B',str(ROOT/'calibration/grab_preview.py')]
 
 
-def paper(raw,width=None,depth=None,preview=None,flip_y=False):
+def paper(raw,width=None,depth=None,preview=None,flip_y=False,far=False):
     import cv2
     from locate import identify, reconstruct, SparseGeometry, DEFAULT
     import struct
@@ -90,8 +90,8 @@ def paper(raw,width=None,depth=None,preview=None,flip_y=False):
     def points(im):
         if flip_y:
             # Detect upright, then restore calibrated raw pixel coordinates before rectification.
-            return [[x,479-y] for x,y in identify(im[::-1].copy(),min_score=.54)]
-        return identify(im,min_score=.54)
+            return [[x,479-y] for x,y in identify(im[::-1].copy(),min_score=.54,far=far)]
+        return identify(im,min_score=.54,far=far)
     right,left = points(gray[:,:640]),points(gray[:,640:])
     auto = width is None
     if auto:
@@ -108,11 +108,13 @@ def paper(raw,width=None,depth=None,preview=None,flip_y=False):
         width,depth = map(float,edges.reshape(2,2).mean(axis=0))
     doc = reconstruct(right,left,geo,width,depth,3.,'measured',sensor_flip_y=flip_y)
     doc['size_source'] = 'stereo_edges' if auto else 'ruler'
+    if far:
+        doc['plane']['far_rings']=True
     doc.update(frame_id=frame,timestamp_us=stamp)
     return doc
 
 
-def align(sink,seconds,size,flip_y):
+def align(sink,seconds,size,flip_y,far=False):
     """Show both uncropped camera views on J6 until two independent pairs agree."""
     from types import SimpleNamespace
     view = SimpleNamespace(pixels=np.zeros((720,1280),np.uint16),layers={},
@@ -133,7 +135,7 @@ def align(sink,seconds,size,flip_y):
                 view.pixels[100:580,639:641] = 0xffff
                 ready = False
                 try:
-                    frame = paper(raw,*size,flip_y=flip_y)
+                    frame = paper(raw,*size,flip_y=flip_y,far=far)
                     if prev and prev['frame_id']!=frame['frame_id']:
                         delta = np.array(prev['corners_camera_mm'])-frame['corners_camera_mm']
                         ready = np.linalg.norm(delta,axis=1).max()<4
@@ -276,6 +278,7 @@ def main():
     parser.add_argument('--preview',type=Path,help='save unmarked grayscale stereo pair for alignment')
     parser.add_argument('--flip-y',action='store_true',help='raw cameras put A at top left and D below it')
     parser.add_argument('--align',action='store_true',help='show both views on J6 during paper setup')
+    parser.add_argument('--far-rings',action='store_true',help='search smaller A4 targets at 70-80 cm')
     modes.add_argument('--setup',type=Path,help='measured sheet JSON')
     modes.add_argument('--play',type=Path,help='measured keys JSON')
     parser.add_argument('--out',type=Path)
@@ -292,10 +295,10 @@ def main():
             if args.preview:
                 parser.error('--align does not save camera images')
             with display() as sink:
-                doc = align(sink,args.seconds,args.paper or [],args.flip_y)
+                doc = align(sink,args.seconds,args.paper or [],args.flip_y,args.far_rings)
         else:
             raw = subprocess.check_output(GRAB,input=b'grab\nstop\n')
-            doc = paper(raw,*(args.paper or []),preview=args.preview,flip_y=args.flip_y)
+            doc = paper(raw,*(args.paper or []),preview=args.preview,flip_y=args.flip_y,far=args.far_rings)
         save(args.out,doc)
         return
     cfg = load(args.setup or args.play)

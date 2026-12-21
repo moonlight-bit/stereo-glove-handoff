@@ -15,14 +15,19 @@ locate.py check_sheet.py evaluate.py paper.py reference.cjs stage.py
 concert.py tracking.py paper_follow.py bake_shadow.py bake_concert.py
 posture.py repertoire.py perform.py preview_audio.py test_music.py score_editor.html stereo_budget.py
 scores/joy-five.csv scores/joy-duet.csv scores/chord-check.csv MUSIC.md
-MULTIHAND.md trace_capacity.py test_capacity.py
+NEXT.md MULTIHAND.md trace_capacity.py test_capacity.py
+FOUR.md four_capture.py four_live.py four_lesson.py four_track.py four_view.py four_hud.png test_four.py
+MAT.md mat_eval.py mat_motion.py mat_replay.py mat_markers.py mat_template.py test_mat.py
+scores/four-check.csv output/pdf/PianoMotion-Mat-A4.pdf
+WIDE.md wide_live.py wide_keys.py wide_hud.png wide_range.py wide_replay.py wide_report.py wide_mat.py test_wide.py
 concert/SHADOW_LICENSE.txt concert/shadow.json concert/shadow.png
 concert/glyphs.json concert/glyphs.png concert/grand.png concert/keys.png
 test_piano.py test_screen.py test_paper.py README.md J6.md J6_trials.json stage_j6.py
-preview/arm-wrong_finger.png preview/keyboard.png preview/concert.png
+preview/arm-wrong_finger.png preview/keyboard.png preview/concert.png preview/wide.png
 CONCERT.md output/pdf/PianoMotion-A4.pdf""".split()
 SHARED="""handoff/PIANO_MOTION_PROJECT.md handoff/calibration/stereo_vga5.npz modules/vision/software/ps/hdmi_helper.py
-contracts/vga60_joints.md modules/vision/vivado/vga60/runtime/vga_match.py""".split()
+contracts/vga60_joints.md modules/vision/vivado/vga60/runtime/vga_match.py
+modules/vision/vivado/vga60/runtime/angle_filter.py""".split()
 
 
 def build(dest,j6_release=None):

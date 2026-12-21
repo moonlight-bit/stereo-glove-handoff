@@ -133,24 +133,29 @@ extern "C" int contact_bytes() {return sizeof(Contact);}
 extern "C" void init_contact(Contact *s) {*s=Contact{};}
 // White key tails narrow where the five black keys overlap. Leave the same
 // uncertainty band on both sides of each edge, including the black key front.
-static int strike(double x, double y, const double *cfg) {
+static int strike(double x, double y, const double *cfg, int whites=7) {
     const double w=cfg[0], margin=cfg[2], front=cfg[6], half=cfg[7];
-    if(x<0 || x>=7*w || y<0 || y>cfg[1]) return -1;
+    if(x<0 || x>=whites*w || y<0 || y>cfg[1]) return -1;
+    const int octave=int(x/(7*w));
+    x-=octave*7*w;
+    const int base=12*octave;
     if(y>=front-margin) {
+        static const int seams[]={1,2,4,5,6};
         for(int i=0;i<5;++i) {
+            if(octave*7+seams[i]>=whites) break;
             const double delta=std::abs(x-cfg[8+i]);
             if(delta<=half+margin)
-                return y>front+margin && delta<half-margin ? 7+i : -1;
+                return y>front+margin && delta<half-margin ? base+7+i : -1;
         }
     }
     const int n=int(x/w);
     const double local=x-w*n;
-    return local>margin && local<w-margin ? n : -1;
+    return local>margin && local<w-margin ? base+n : -1;
 }
 
 // Distinct symbol so a stale seven-key library cannot silently score a new sheet.
 static int contact(Contact *s, double now, const double *p, const double *cfg,
-                   int *key, int skipped, bool orange) {
+                   int *key, int skipped, bool orange, bool four=false, int whites=7) {
     // cfg: width, depth, seam margin, down, up, timeout (seconds),
     // black front, half-width and five centres, all measured in mm.
     *key=s->key;
@@ -166,7 +171,11 @@ static int contact(Contact *s, double now, const double *p, const double *cfg,
         s->relative=0;
         return 0;
     }
-    const bool confirmed=pending>=0 && !skipped && now>s->last && now-s->last<=.022;
+    // Four-finger capture can skip one source frame twice in succession.
+    // The second actual sample must still be low in the very same key.
+    const bool adjacent=(!skipped && now-s->last<=.022);
+    const bool nextObserved=four && skipped && now-s->last>=.026 && now-s->last<=.036;
+    const bool confirmed=pending>=0 && now>s->last && (adjacent || nextObserved);
     const bool downwards=s->valid && now>s->last && p[2]<s->height;
     // Orange pad height can read several mm below the fitted plane. Estimate
     // a local contact level from two neighbouring actual samples, never from
@@ -188,13 +197,13 @@ static int contact(Contact *s, double now, const double *p, const double *cfg,
         bool ready=s->armed;
         s->armed=0;
         if(!confirmed && (!ready || !downwards)) return 0;
-        const int n=strike(p[0],p[1],cfg);
+        const int n=strike(p[0],p[1],cfg,whites);
         if(n<0 || (confirmed && n!=pending)) return 0;
         // A one-frame hole across the threshold needs a second real
         // observation in the same key. No event on the gap itself.
         // After a low lift, reject a single noisy dip back across down_mm.
         // It must still be the same key in the very next measured sample.
-        if(skipped || (s->relative && !confirmed)) {s->pending=n; return 0;}
+        if((skipped || s->relative) && !confirmed) {s->pending=n; return 0;}
         s->relative=0;
         s->key=n; *key=n; return 1;
     } else if (s->relative && (confirmed || p[2]>=cfg[3]+2.5)) {
@@ -209,6 +218,16 @@ extern "C" int contact_sample12(Contact *s,double now,const double *p,const doub
 }
 extern "C" int contact_orange12(Contact *s,double now,const double *p,const double *cfg,int *key,int skipped) {
     return contact(s,now,p,cfg,key,skipped,true);
+}
+extern "C" int contact_four12(Contact *s,double now,const double *p,const double *cfg,int *key,int skipped) {
+    return contact(s,now,p,cfg,key,skipped,true,true);
+}
+// C-based repeated pattern. Keep the original seven-white/five-black IDs in
+// each octave. Latch and pending notes always include the octave index.
+extern "C" int contact_wide(Contact *s,double now,const double *p,const double *cfg,
+                            int *key,int skipped,int whites) {
+    if(whites<1 || whites>52) return -1;
+    return contact(s,now,p,cfg,key,skipped,true,true,whites);
 }
 extern "C" int contact_step12(Contact *s,double now,const double *p,const double *cfg,int *key) {
     return contact_sample12(s,now,p,cfg,key,0);

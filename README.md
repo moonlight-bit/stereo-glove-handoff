@@ -2,9 +2,13 @@
 
 ## PianoMotion · ACZ7015 / J6 钢琴教学
 
+**[从这里接手 · 最新结果和任务清单](modules/piano/NEXT.md)** · [双手四指操作](modules/piano/FOUR.md) · [25 键实测与复测命令](modules/piano/WIDE.md) · [桌垫定位贴](modules/piano/output/pdf/PianoMotion-Mat-A4.pdf)
+
+双手四指实验已在原 A4 完成 11/11 步，光轴深度约 72 cm，练习段四指同时有效 61.16 Hz。扩大到 C3–C5 后，纸外桌面试验通过 4/7 步，四指有效 32.86 Hz。钢琴桌垫已下单，下一轮先验证两端的跨手双音和四音。实物键距、触纸表现与稳定性待测。
+
 [演奏与实弹记录](modules/piano/MUSIC.md) · [双手与多指上板验证单](modules/piano/MULTIHAND.md) · [J6 打包与冷启动](modules/piano/J6.md) · [离线编谱](modules/piano/score_editor.html) · [A4 练习纸](modules/piano/output/pdf/PianoMotion-A4.pdf) · [画面预览](modules/piano/preview/concert.png)
 
-当前分支用 PCLK 双目和 J6 联合位流驱动七白五黑键盘。金色 Shadow Hand 按谱示范右手五指，青色手只对右手食指、中指的实测落键评分。支持单音、双音、橙贴定位、移纸后自动校正和练习小结。两只模型分别代表教师与学生，左右手同时识别尚待开发。
+原教学入口 `coach.py` 用 PCLK 双目和 J6 联合位流驱动七白五黑键盘。金色 Shadow Hand 按谱示范右手五指，青色手只对右手食指、中指的实测落键评分。支持单音、双音、橙贴定位、移纸后自动校正和练习小结。两只模型分别代表教师与学生。双手四指和 25 键试验使用独立入口，尚未合入曲谱教学。
 
 一次 48 秒实弹中通过 34 步，含 19 个双音。第 4 至 30 秒双指及橙贴同时有效约 62.27 Hz，含重定位的全程约 50.53 Hz，J6 实际换页 52.38 Hz。最后的分区搜索与画面优化已做离线和板端测试，仍需同步采集长测。详见 [测试口径](modules/piano/MUSIC.md) 和 [原型边界](modules/piano/README.md)。
 

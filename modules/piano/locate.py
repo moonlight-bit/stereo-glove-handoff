@@ -51,8 +51,8 @@ def peaks(gray,min_score=.62,radii=None):
     return picks
 
 
-def identify(gray,min_score=.62):
-    picks=peaks(gray,min_score)
+def identify(gray,min_score=.62,far=False):
+    picks=peaks(gray,min_score,(3.,3.25,3.5,3.75,4.,4.25,4.5) if far else None)
     if len(picks)<6:
         raise ValueError('Expected six visible circular targets, found %d'%len(picks))
     xy=np.float32([pt[1:] for pt in picks])
@@ -60,7 +60,8 @@ def identify(gray,min_score=.62):
     def along(i,j,xdir):
         dx,dy=xy[j]-xy[i]
         dx,dy=(dx,dy) if xdir else (-dy,dx)
-        return dx>(245 if xdir else 165) and abs(dy)<dx*.4
+        minimum=(191 if xdir else 138) if far else (245 if xdir else 165)
+        return dx>minimum and abs(dy)<dx*.4
     found=[]
     for a in range(len(xy)):
         right=[i for i in range(len(xy)) if along(a,i,True)]

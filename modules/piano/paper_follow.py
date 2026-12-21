@@ -109,7 +109,8 @@ def find_sheet(frame,cal,geo):
     gray=cv2.cvtColor(frame.view(np.uint8).reshape(480,1280,2),cv2.COLOR_BGR5652GRAY)
     # Ring diameter at the measured camera distance is about nine pixels.
     # The multi-scale initial calibration remains available for other rigs.
-    picks=[peaks(img,.50,(4.5,)) for img in np.hsplit(gray,2)]
+    radii=(3.25,3.5,3.75,4.) if cal.get('far_rings') else (4.5,)
+    picks=[peaks(img,.50,radii) for img in np.hsplit(gray,2)]
     return assign(cal,geo,picks)
 
 
@@ -176,9 +177,20 @@ def displaced(frame,reference,offset,radius):
     u,v=cx+found[0],cy+found[1]
     shift=u-x,v-y
     # Reject texture coincidences from the coarse 5x5 correlation.
-    if not 7<=max(map(abs,shift))<=96 or probe(frame,((u,v),ref),0) is None:
+    if not 5<=max(map(abs,shift))<=96 or probe(frame,((u,v),ref),0) is None:
         return None
     return shift
+
+
+def rotating(a,b,da,db):
+    # For a small in-plane rotation the change in the vector joining two
+    # distant rings is mostly tangential. This is evidence to PAUSE and
+    # recheck in stereo, never permission to transform keys from one eye.
+    x,y = float(b[0]-a[0]),float(b[1]-a[1])
+    u,v = db[0]-da[0],db[1]-da[1]
+    length2 = x*x+y*y
+    return (length2>=95**2 and abs(x*u+y*v)<.06*length2
+            and .045*length2<abs(x*v-y*u)<.22*length2)
 
 
 class PaperWatch:
@@ -215,7 +227,7 @@ class PaperWatch:
         self.cursor+=1
         self.live_probes+=1
         ref=self.refs[k][0]
-        if probe(frame,ref,5) is not None:
+        if probe(frame,ref,4) is not None:
             self.missing=0
             self.shift=None
             return False
@@ -228,18 +240,23 @@ class PaperWatch:
         # plausible shift, first look for it at a different ring, including
         # across a tile boundary. Only one search is run per camera lease.
         count=self.missing-len(ids)-1
-        predicted=before and now-before[0]<.16 and k!=before[1]
+        # Finish the central tile first. Rotation moves opposite corners in
+        # different directions. For larger translations the second, local
+        # probe uses all 14 x 14 pixels (radius <= 5) for a dimmer ring.
+        predicted=before and now-before[0]<.16 and k!=before[1] and count>=len(ids)
         centre=before[2] if predicted else TILES[(count//len(ids))%len(TILES)]
-        offset=displaced(frame,ref,centre,12 if predicted else 24)
+        offset=displaced(frame,ref,centre,5 if predicted else 24)
         if offset is None:return False
         self.shift=(now,k,offset)
         if before is None:return False
         t,j,delta=before
         # Two different rings, in distinct frames, moving together. Only
         # this positive evidence prompts stereo refitting while playing.
-        return (k!=j and now-t<.65 and
-                sum((a-b)**2 for a,b in zip(offset,delta))<=12**2 and
-                sum(a*b for a,b in zip(offset,delta))>0)
+        if k==j or now-t>=.65:
+            return False
+        parallel=(sum((a-b)**2 for a,b in zip(offset,delta))<=12**2 and
+                  sum(a*b for a,b in zip(offset,delta))>0)
+        return parallel or rotating(self.refs[j][0][0],ref[0],delta,offset)
 
     def seek(self,now):
         self.refs={}
