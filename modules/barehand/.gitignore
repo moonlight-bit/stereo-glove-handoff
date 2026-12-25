@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+*.task
+*.so
+*.raw
+*.jpg
+*.png
+*.npz
+report.json
+stop
