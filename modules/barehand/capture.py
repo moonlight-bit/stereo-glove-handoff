@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import cv2
+import numpy as np
 from wire import HEADER, receive
 
 HTML = """<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -28,6 +29,9 @@ def main():
     ap.add_argument("--host", default="192.168.137.99")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--port", type=int, default=18766)
+    ap.add_argument(
+        "--cnn", action="store_true", help="expect BN01 stream and display PL tiles"
+    )
     ap.add_argument("--upright", action="store_true", help="skip vertical display flip")
     ap.add_argument(
         "--snapshot",
@@ -35,6 +39,17 @@ def main():
         help="write occasional preview.jpg for diagnostics",
     )
     a = ap.parse_args()
+    html = HTML
+    if a.cnn:
+        html = (
+            HTML.decode()
+            .replace("双目裸手实验", "FPGA 手部区域检查")
+            .replace(
+                "让两幅图都看清两只手和手腕，手背朝上，指尖朝画面上方，左右手稍分开。",
+                "绿色是板端候选区域。请在两眼中放入一只完整的手，手背朝镜头，指尖朝上。",
+            )
+            .encode()
+        )
     out = a.out
     out.mkdir(exist_ok=True, parents=True)
     cv2.setNumThreads(1)
@@ -43,6 +58,7 @@ def main():
     preview = b""
     begin = None
     file = None
+    maps = None
     done = ""
     hz = 0
     when = 0
@@ -100,7 +116,7 @@ def main():
 
         def do_GET(self):
             if self.path == "/":
-                return self.answer(HTML, "text/html; charset=utf-8")
+                return self.answer(html, "text/html; charset=utf-8")
             if self.path.startswith("/frame"):
                 return self.answer(preview, "image/jpeg")
             if self.path != "/state":
@@ -135,6 +151,13 @@ def main():
                     )
                     + " 秒"
                 )
+            if a.cnn:
+                msg = (
+                    msg.replace("双手准备好", "单手准备好")
+                    .replace("双手平放", "单手平放")
+                    .replace("两手稍分开，十指", "五指稍微分开，")
+                    .replace("两手缓慢平移", "整只手缓慢平移")
+                )
             if not ok:
                 msg = "相机未就绪"
             self.answer(
@@ -159,7 +182,10 @@ def main():
         count = 0
         try:
             while not (out / "stop").exists():
-                data = receive(sock)
+                if a.cnn:
+                    data, mask = receive(sock, cnn=True)
+                else:
+                    data = receive(sock)
                 now = time.monotonic()
                 when = now
                 with lock:
@@ -175,13 +201,21 @@ def main():
                         dst = out / ("take-" + time.strftime("%Y%m%d-%H%M%S") + ".raw")
                         print("BEGIN", dst, flush=True)
                         file = dst.open("xb", buffering=4 * 1024 * 1024)
+                        if a.cnn:
+                            maps = dst.with_suffix(".bhn").open("xb")
                         saved = 0
                     file.write(HEADER.pack(b"BH01", *data[:3]))
                     file.write(data[3])
+                    if maps:
+                        maps.write(HEADER.pack(b"BM01", *data[:3]))
+                        maps.write(np.packbits(mask, bitorder="little"))
                     saved += 1
                     if now - begin >= 16:
                         file.close()
                         file = None
+                        if maps:
+                            maps.close()
+                            maps = None
                         done = "已完成，共 " + str(saved) + " 对。可以放下手。"
                         print("DONE", dst, saved, flush=True)
                         with lock:
@@ -189,6 +223,20 @@ def main():
                 if now - render > 0.1:
                     render = now
                     image = cv2.cvtColor(data[3], cv2.COLOR_BGR5652BGR)
+                    if a.cnn:
+                        label = f"PL 手部候选格　R {mask[:, :80].sum()}　L {mask[:, 80:].sum()}"
+                        tiles = cv2.resize(
+                            mask,
+                            (image.shape[1], image.shape[0]),
+                            interpolation=cv2.INTER_NEAREST,
+                        )
+                        image = cv2.addWeighted(
+                            image,
+                            1.0,
+                            cv2.merge([tiles * 42, tiles * 90, tiles * 9]),
+                            1.0,
+                            0.0,
+                        )
                     if not a.upright:
                         image = cv2.flip(image, 0)
                     preview = cv2.imencode(".jpg", image, [1, 90])[1].tobytes()
@@ -201,6 +249,8 @@ def main():
         finally:
             if file:
                 file.close()
+            if maps:
+                maps.close()
             ui.shutdown()
 
 

@@ -20,17 +20,25 @@ def readn(sock, count):
     return buf
 
 
-def receive(sock):
+def receive(sock, *, cnn=False):
     magic, seq, us, step = HEADER.unpack(readn(sock, HEADER.size))
-    if magic != b"BH01" or step not in (1, 2):
+    if magic != (b"BN01" if cnn else b"BH01") or step not in (1, 2):
         raise ValueError("wrong stream")
+    if cnn:
+        nr, nl = struct.unpack("<HH", readn(sock, 4))
+        mask = np.unpackbits(
+            np.frombuffer(readn(sock, 1200), np.uint8), bitorder="little"
+        ).reshape(60, 160)
+        if mask[:, :80].sum() != nr or mask[:, 80:].sum() != nl:
+            raise ValueError("BHN1 mask population mismatch")
     data = readn(sock, 1280 * 480 * 2 // (step * step))
-    return (
+    pair = (
         seq,
         us,
         step,
         np.frombuffer(data, np.uint8).reshape(480 // step, 1280 // step, 2),
     )
+    return (pair, mask) if cnn else pair
 
 
 if __name__ == "__main__":

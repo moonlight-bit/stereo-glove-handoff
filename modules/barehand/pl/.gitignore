@@ -1,0 +1,14 @@
+build*/
+sim*/
+deploy*/
+*.bit
+*.hwh
+*.mem
+*.dcp
+*.log
+*.jou
+*.rpt
+*.pb
+*.wdb
+xsim.dir/
+.Xil/

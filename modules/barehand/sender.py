@@ -40,6 +40,13 @@ def serve(a):
         try:
             if hw.control.read(0x58) != 10:
                 raise RuntimeError("expected camera profile 5")
+            if a.cnn:
+                import numpy as np
+                from board_test import fetch, make_reader
+
+                reader, method = make_reader(hw.control)
+                words = np.empty(300, dtype="<u4")
+                print("BHN1", method, flush=True)
             base = ct.addressof(ct.c_char.from_buffer(hw.mem))
             hw.start_capture(v.SLOTS[0])
             end = time.monotonic() + a.seconds
@@ -54,13 +61,22 @@ def serve(a):
                 if first is None:
                     first = us
                 prev, last = seq, us
+                # Read the single-buffered map before arming another frame.
+                if a.cnn:
+                    count = fetch(hw, tok, reader, words)
                 hw.start_capture(v.SLOTS[(n + 1) % len(v.SLOTS)])
                 t = time.perf_counter()
                 lib.extract565(base + tok["base"] - v.BASE, dest, step)
                 copy += time.perf_counter() - t
                 hw.release_pair()
                 t = time.perf_counter()
-                conn.sendall(struct.pack("<4sIQI", b"BH01", seq, us, step))
+                if a.cnn:
+                    conn.sendall(
+                        struct.pack("<4sIQII", b"BN01", seq, us, step, count)
+                        + words.tobytes()
+                    )
+                else:
+                    conn.sendall(struct.pack("<4sIQI", b"BH01", seq, us, step))
                 conn.sendall(data)
                 send += time.perf_counter() - t
                 n += 1
@@ -92,4 +108,7 @@ if __name__ == "__main__":
     p.add_argument("--frames", type=int, default=0)
     p.add_argument("--seconds", type=int, default=600)
     p.add_argument("--step", type=int, choices=(1, 2), default=2)
+    p.add_argument(
+        "--cnn", action="store_true", help="BHN1 overlay only, append the FPGA mask"
+    )
     serve(p.parse_args())

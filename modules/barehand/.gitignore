@@ -3,6 +3,7 @@ __pycache__/
 *.task
 *.so
 *.raw
+*.bhn
 *.jpg
 *.png
 *.npz
