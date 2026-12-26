@@ -32,13 +32,18 @@ def checked_model(path):
     import numpy as np
 
     with np.load(path, allow_pickle=False) as m:
-        if set(m.files) != {"bhn", "examples", "radius"} or bool(m["bhn"]):
+        if (
+            set(m.files) != {"bhn", "examples", "radius", "version", "spread"}
+            or bool(m["bhn"])
+            or int(m["version"]) != 2
+        ):
             raise ValueError("require a J6 template file")
         x = m["examples"]
         d = m["radius"]
         if (
             x.dtype != np.float32
-            or x.shape != (2, 3, 15, 325)
+            or x.shape not in ((2, 3, 15, 325), (2, 3, 30, 325))
+            or not 0 < float(m["spread"]) < 9600
             or d.shape != (3,)
             or not np.isfinite(x).all()
             or not np.isfinite(d).all()
@@ -46,7 +51,9 @@ def checked_model(path):
         ):
             raise ValueError("template format mismatch")
         blob = BytesIO()
-        np.savez(blob, examples=x, radius=d, bhn=False)
+        np.savez(
+            blob, examples=x, radius=d, bhn=False, version=2, spread=float(m["spread"])
+        )
         return blob.getvalue()
 
 

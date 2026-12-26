@@ -23,7 +23,15 @@ def load(path):
     return rows, pixels, masks
 
 
-def frames(rows):
+def entry_take(path):
+    with np.load(path) as z:
+        return "entry" in z.files and bool(z["entry"])
+
+
+def frames(rows, entry=False):
+    if entry:
+        dt = rows[:, 2] - 4.1 - rows[:, 3] * 3.6
+        return (rows[:, 4] >= 0) & (dt > 1.04) & (dt < 1.91)
     # The first second allows for the cue and human response.
     return (
         (rows[:, 4] >= 0)
@@ -41,11 +49,11 @@ def variants(tile):
     out = []
     for angle in ANGLES:
         if not angle:
-            item = shape(tile)
+            item = shape(tile, 2)
         else:
             m = cv2.getRotationMatrix2D((80, 70), angle, 1.0)
             rotated = cv2.warpAffine(canvas, m, (160, 140), flags=cv2.INTER_NEAREST)
-            item = shape(rotated)
+            item = shape(rotated, 2)
         if item is None:
             if not out:
                 return None
@@ -55,12 +63,13 @@ def variants(tile):
     return out
 
 
-def train(rows, pixels, masks, dest, skip=()):
+def train(rows, pixels, masks, dest, skip=(), entry=False, prior=None):
     demos = [[[] for j in range(3)] for k in range(2)]
+    sizes = [[], [], []]
     for index in range(9):
         if index in skip:
             continue
-        ids = np.flatnonzero(frames(rows) & (rows[:, 3] == index))
+        ids = np.flatnonzero(frames(rows, entry) & (rows[:, 3] == index))
         if len(ids) < 8:
             raise ValueError("missing gesture " + str(index + 1))
         label = int(rows[ids[0], 4])
@@ -68,6 +77,7 @@ def train(rows, pixels, masks, dest, skip=()):
             features(bgr(pixels[i]), None if masks is None else masks[i])[1]
             for i in ids
         ]
+        sizes[label].extend(cv2.countNonZero(f) for f in fs)
         for side in (0, 1):
             vals = [variants(eye[:, side * 80 : side * 80 + 80]) for eye in fs]
             vals = [v for v in vals if v is not None]
@@ -81,15 +91,27 @@ def train(rows, pixels, masks, dest, skip=()):
                 raise ValueError("require at least two gestures per class")
             while len(cls) < 3:
                 cls.append(cls[-1])
+    examples = np.asarray(demos, dtype="f").reshape(2, 3, -1, 325)
+    if prior:
+        base = Model(prior)
+        if base.version != 2 or base.bhn != (masks is not None):
+            raise ValueError("different template version")
+        examples = np.concatenate([examples, base.examples], axis=2)
+    # Use only this camera placement's training throws. Reject ordinary
+    # scissors and only use the cue above the typical spread-hand size.
+    spread = max(1.10 * np.percentile(sizes[1], 90), 1.03 * np.median(sizes[2]))
+    print("Stereo area tie-break at", round(float(spread), 1))
     np.savez(
         dest,
-        examples=np.asarray(demos, dtype="f").reshape(2, 3, -1, 325),
-        radius=np.array([62.0, 91.0, 94.0]),
+        examples=examples,
+        radius=np.array([74.0, 96.0, 101.0]),
         bhn=masks is not None,
+        version=2,
+        spread=float(spread),
     )
 
 
-def evaluate(rows, pixels, masks, file):
+def evaluate(rows, pixels, masks, file, entry=False):
     net = Model(file)
     result = []
     for i, buf in enumerate(pixels):
@@ -98,10 +120,10 @@ def evaluate(rows, pixels, masks, file):
     for t in range(-1, 12):
         ix = rows[:, 3] == t
         if t >= 0:
-            ix &= frames(rows)
+            ix &= frames(rows, entry)
         hist = np.bincount((labels[ix] + 1).astype(int), minlength=4)
         print(
-            "initial" if t < 0 else t + 1,
+            t + 1,
             "target",
             int(rows[ix][0, 4]),
             "counts -/R/S/P",
@@ -109,7 +131,7 @@ def evaluate(rows, pixels, masks, file):
             "score",
             round(float(np.mean(conf[ix])), 3),
         )
-    val = frames(rows) & (rows[:, 3] >= 9)
+    val = frames(rows, entry) & (rows[:, 3] >= 9)
     print("held-out correct", int((labels[val] == rows[val, 4]).sum()), int(val.sum()))
 
 
@@ -125,7 +147,13 @@ if __name__ == "__main__":
         choices=range(1, 10),
         help="one-based cue numbers to exclude from calibration",
     )
+    p.add_argument(
+        "--prior",
+        type=Path,
+        help="optional earlier v2 templates, never use held-out gestures",
+    )
     a = p.parse_args()
+    entry = entry_take(a.take)
     data = load(a.take)
-    train(*data, a.out, [v - 1 for v in a.skip])
-    evaluate(*data, a.out)
+    train(*data, a.out, [v - 1 for v in a.skip], entry, a.prior)
+    evaluate(*data, a.out, entry)

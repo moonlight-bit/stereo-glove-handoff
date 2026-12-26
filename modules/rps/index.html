@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>先手 · 双目猜拳擂台</title><link rel="icon" href="data:,">
+<title>先手 · 画外出拳</title><link rel="icon" href="data:,">
 <style>
 :root{--bg:#090f14;--ink:#f4f5ef;--low:#99abb9;--line:#2b363f;--lime:#60f2c8;--fire:#ff713e;--mono:Consolas,monospace}
 *{box-sizing:border-box}
@@ -53,20 +53,20 @@ p{margin:0;color:#b3c3ce;font-size:14px}
 #cue span:not(:empty){background:#0e1b20e8;border:2px solid #6bdfc0;line-height:1.26;min-width:1.28em;text-align:center;padding:0 .14em;border-radius:12px}
 #timeline{border:1px solid #34424e;background:#131e26;border-radius:10px;margin-bottom:16px;padding:12px 18px}
 .rail{gap:15px;color:#ff9869} .rail button{padding:6px 12px;font-size:13px}.track{position:relative;flex:1;height:22px;display:flex;align-items:center}
-input{width:100%;accent-color:var(--lime);cursor:ew-resize;margin:0}#mark{position:absolute;height:20px;width:3px;background:var(--fire);pointer-events:none}
+input{width:100%;accent-color:var(--lime);cursor:ew-resize;margin:0}#mark,#arrival{position:absolute;height:20px;width:3px;background:var(--fire);pointer-events:none}
 footer{border-top:1px solid var(--line);gap:14px;padding-top:14px;color:var(--low);font-size:12px}#health{font-family:var(--mono);white-space:nowrap} [hidden]{display:none!important}
 @media(max-width:810px){.prompt{flex-direction:column;align-items:stretch}.actions{justify-content:flex-end}.base{padding:9px 12px}.base strong{font-size:17px}.base span{font-size:12px}.scope{height:min(33.5vw,43vh);min-height:136px}.match{gap:10px}.vs{font-size:16px;width:38px;line-height:34px}.label{top:8px;left:8px;right:8px;font-size:11px}.label span{font-size:10px}.brand{font-size:19px}.live{gap:7px;font-size:11px}.tally{gap:10px}.tally b{font-size:29px}.rail{gap:8px}footer{flex-wrap:wrap}}
 @media(max-width:570px){.brand small,.label b,kbd,.tally span{display:none}.brand svg{width:27px}.brand{gap:5px;font-size:17px}#round,.faded{font-size:11px}.top{gap:5px}.base{flex-direction:column;min-height:68px}.base span{letter-spacing:0;font-size:11px}.actions>*{flex:1}#go{padding:12px}.rail{flex-wrap:wrap}.track{flex-basis:100%;order:-1}#health{font-size:11px}#status:before{margin-right:5px}.scope{min-height:0;height:33vw}.label{top:4px;left:4px}.label span{padding:2px}.vs{width:32px;line-height:28px;font-size:13px}.live{gap:5px}#sound{padding:5px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head>
 <body><main>
-<header><div class="brand"><svg viewBox="0 0 47 36" aria-hidden="true"><path fill="#ff713e" d="M11 2H25L14 18l11 16H11L0 18z"/><path fill="#60f2c8" d="M21 2h14l11 16-11 16H21l11-16z"/></svg><div>先手猜拳<small>REFLEX DUEL</small></div></div>
+<header><div class="brand"><svg viewBox="0 0 47 36" aria-hidden="true"><path fill="#ff713e" d="M11 2H25L14 18l11 16H11L0 18z"/><path fill="#60f2c8" d="M21 2h14l11 16-11 16H21l11-16z"/></svg><div>先手猜拳<small>REFLEX DUEL · 02</small></div></div>
 <div class="live"><span id="status" class="off">正在连接</span><span id="hz">— Hz</span><button id="sound" aria-pressed="false">音效关</button></div></header>
 <div class="top"><div id="round">ROUND 01</div><div class="tally"><span>玩家</span><b class="a" id="left">00</b><i>:</i><b class="b" id="right">00</b><span>机器</span></div><div class="faded" id="draw">平局 0　无效 0</div></div>
 <div class="match">
 <article class="card" style="--accent:var(--lime)"><div class="label"><span id="tag">玩家 / LIVE</span><b>01</b></div>
 <div class="scope"><div id="cam"><img id="feed" alt="相机连接中"><div id="box" hidden></div></div></div>
-<div class="base"><strong id="human">等待入镜</strong><span id="humanTip">单手握拳</span></div></article>
+<div class="base"><strong id="human">等待入镜</strong><span id="humanTip">请移开手</span></div></article>
 <div class="vs">VS</div><div id="cue"><span></span></div>
 <article class="card cpu" style="--accent:var(--fire)"><div class="label"><span>机器 / ARM</span><b>02</b></div>
 <div class="scope"><svg id="bot" viewBox="0 0 400 340" role="img" aria-label="虚拟机械手"></svg></div>
@@ -76,8 +76,8 @@ footer{border-top:1px solid var(--line);gap:14px;padding-top:14px;color:var(--lo
 <div aria-live="polite"><h1 id="prompt">等待相机连接</h1><p id="hint">接通后可开始对战。</p></div>
 <div class="actions"><button id="replay" disabled>慢放复盘</button><button id="go" disabled><span id="goText">开始对战</span><kbd>SPACE</kbd></button></div>
 </section>
-<section id="timeline" hidden><div class="rail"><button id="pause">暂停</button><div class="track"><input aria-label="逐帧复盘" id="seek" type="range" min="0" step="1"><i id="mark"></i></div><span id="clock" class="mono"></span><span id="lock"></span></div></section>
-<footer><span>双目识别 · 先锁定机器出拳，再用末段手势判胜负。锁定后不换拳。</span><span id="health">等待板端数据</span></footer>
+<section id="timeline" hidden><div class="rail"><button id="pause">暂停</button><div class="track"><input aria-label="逐帧复盘" id="seek" type="range" min="0" step="1"><i id="arrival" style="background:var(--lime)"></i><i id="mark"></i></div><span id="clock" class="mono"></span><span id="lock"></span></div></section>
+<footer><span>画外准备 · 进场识别 · 锁定后独立判分。看到结果再收手。</span><span id="health">等待板端数据</span></footer>
 </main><script>
 const $=id=>document.getElementById(id),txt=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v};
 const names=['石头','剪刀','布'],pad=v=>String(v).padStart(2,'0');
@@ -136,25 +136,25 @@ function show(s){
  }
  txt('tag',s.source==='replay'?'录像 / TEST':'玩家 / LIVE');
  txt('human',r?('本局 · '+(names[r.human]||'未判定')):(names[s.player]||'等待入镜'));
- txt('humanTip',r?('实时 · '+(names[s.player]||'等待入镜')):has?(s.player===0?'已握拳':'已识别'):'请握拳入镜');
+ txt('humanTip',r?('实时 · '+(names[s.player]||'等待入镜')):pre?(s.present?'请移到镜头外':s.ready?'已就绪':'检查空场'):s.present?(s.eligible&&has?'手势可见':'请移到中央'):'画面空闲');
  hand(s.choice);txt('robot',names[s.choice]||(r?'未出拳':live?'观察中':'待机'));
- txt('robotTip',s.choice==null?'尚未锁定':r?'锁定 +'+Math.round(r.lock_ms)+' ms':'已锁定');
- const cue=pre?String(Math.ceil(-s.t/1000)):(s.phase==='throw'&&s.t<680?'出拳':'');
+ txt('robotTip',s.choice==null?'尚未锁定':r?'入镜后 '+Math.round(r.reaction_ms)+' ms':'已锁定');
+ const cue=pre?String(Math.ceil(-s.t/1000)):(s.phase==='throw'&&!s.entered&&s.ready?'出拳':'');
  if(document.querySelector('#cue span').textContent!==cue)document.querySelector('#cue span').textContent=cue;
  const step=s.round+'-'+(pre?cue:s.phase);
  if(step!==lastTick){
     if(lastTick&&pre)sound(460);
-    if(s.phase==='throw')sound(920,.2);
+    if(s.phase==='throw'&&s.ready)sound(920,.2);
     if(r&&lastTick)sound(r.winner==='void'?196:680,.18);
     lastTick=step;
  }
  if(r){
     const res={human:'你赢了',machine:'机器获胜',draw:'平局',void:'本轮无效'}[r.winner];
-    const why={ready:'倒计时结束前没看到稳定的拳头。请把手放在镜头中央。',late:'机器没能及时锁定。请在提示出现后迅速出拳。',unclear:'末段手势不够清晰，请保持到结果出现。'}[r.reason];
-    message(res,why||('你出'+names[r.human]+'，机器出'+names[r.machine]+'。提示后 '+Math.round(r.lock_ms)+' ms 锁定，'+(r.gaps?'跳过 '+r.gaps+' 帧。':'本轮帧号连续。')));
- }else if(pre){message(s.player===0?'握稳，等待出拳':'请先握拳',s.ready?'就绪。看到「出拳」后立即变换手势。':'拳头正对镜头，手腕保持不动。')}
- else if(live){message(s.choice==null?'现在出拳！':'机器已锁定','保持你的手势，直到本轮判定完成。')}
- else message('能赢过机器吗？','单手握拳，倒计时结束后出石头、剪刀或布。保持到结果出现。');
+    const why={ready:'倒计时结束前请将手移出两幅画面，等到「出拳」再入镜。',empty:'未检测到入镜。请在提示后 2 秒内把手伸到画面中央。',late:'未及时锁定。请在画外摆好手势，入镜后稍停一下。',unclear:'判分时手势不够稳定。看到结果后再收手。'}[r.reason];
+    message(res,why||('你出'+names[r.human]+'，机器出'+names[r.machine]+'。提示到入镜 '+Math.round(r.entry_ms)+' ms，入镜到锁定 '+Math.round(r.reaction_ms)+' ms。'+(r.gaps?'跳过 '+r.gaps+' 帧。':'本轮帧号连续。')));
+ }else if(pre){message(s.present?'请把手移到镜头外':s.ready?'已就绪，在画外准备':'正在确认空场','先在画外摆好石头、剪刀或布，看到「出拳」再伸进画面。')}
+ else if(live){message(!s.ready?'请移开手':s.choice!=null?'机器已锁定':s.entered?'稳住手势':'现在出拳！','把手伸到画面中央，保持到出现结果。')}
+ else message('先在画外准备出拳','手放在镜头外。看到「出拳」再伸进画面，保持到判定完成。');
  $('go').disabled=busy||live;txt('goText',live?'对战中':r?'再来一局':'开始对战');
  $('replay').disabled=!r||live;
 }
@@ -211,7 +211,9 @@ $('replay').onclick=async()=>{
    const arr=await(await fetch('/replay')).json();
    if(!arr.length||!latest.result||round!==latest.round||frames)return;
    frames=arr;$('timeline').hidden=false;$('seek').max=frames.length-1;$('seek').value=0;
-   txt('replay','回到直播');message('四分之一速复盘','拖动进度条逐帧查看。0 ms 是出拳提示，橙线标记机器锁定。');
+   txt('replay','回到直播');message('四分之一速复盘','0 ms 为出拳提示。青线标记入镜，橙线标记机器锁定。');
+   const arrival=latest.result.entry_ms, at=frames.findIndex(f=>f.ms>=arrival);
+   $('arrival').hidden=arrival==null||at<0;$('arrival').style.left=100*at/(frames.length-1)+'%';
    const idx=frames.findIndex(f=>f.locked);$('mark').hidden=idx<0;
    $('mark').style.left=100*idx/(frames.length-1)+'%';
    txt('lock',idx<0?'未锁定':'锁定 +'+Math.round(frames[idx].ms)+' ms');

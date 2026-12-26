@@ -14,7 +14,7 @@ def bgr(buf):
     return cv2.cvtColor(buf.view(np.uint8).reshape(120, 320, 2), cv2.COLOR_BGR5652BGR)
 
 
-def shape(eye):
+def shape(eye, version=1):
     contours = cv2.findContours(eye.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[
         -2
     ]
@@ -46,7 +46,13 @@ def shape(eye):
     extra = np.array(
         [area / hull, area / w / h, h / 60.0, w / 80.0, w / (w + h)], np.float32
     )
-    return np.concatenate([f, extra * np.array([12, 11, 1, 4, 12], np.float32)]), (
+    weights = [12, 11, 1, 4, 12]
+    if version == 2:
+        # Folded fingers frequently leave a hole below the V. Also retain
+        # absolute span, lost when the silhouette is normalised to 20 x 16.
+        extra[2] = max(0.0, 1.0 - cv2.countNonZero(roi) / area)
+        weights = [10, 10, 18, 21, 12]
+    return np.concatenate([f, extra * np.array(weights, np.float32)]), (
         2 * x,
         2 * y,
         2 * w,
@@ -54,7 +60,13 @@ def shape(eye):
     )
 
 
-def features(frame, mask=None):
+def clean(binary):
+    return cv2.morphologyEx(
+        cv2.morphologyEx(binary, cv2.MORPH_OPEN, K), cv2.MORPH_CLOSE, K
+    )
+
+
+def features(frame, mask=None, version=1):
     halves = []
     for side in (0, 1):
         x = 160 * side
@@ -70,9 +82,8 @@ def features(frame, mask=None):
         if mask is not None:
             support = mask[:, x // 2 : x // 2 + 80]
             binary[support > 0] = 255
-        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, K)
-        halves.append(cv2.morphologyEx(binary, cv2.MORPH_CLOSE, K))
-    return [shape(h) for h in halves], np.hstack(halves)
+        halves.append(clean(binary))
+    return [shape(h, version) for h in halves], np.hstack(halves)
 
 
 class Segment:
@@ -81,6 +92,9 @@ class Segment:
         self.distance = library.distances
         self.distance.argtypes = [ct.c_void_p, ct.c_void_p, ct.c_void_p, ct.c_int]
         self.distance.restype = None
+        self.finish = library.finish_mask
+        self.finish.argtypes = [ct.c_void_p] * 2
+        self.finish.restype = None
         self.fn = library.segment_half
         self.fn.argtypes = [ct.c_void_p] * 3
         self.fn.restype = None
@@ -111,12 +125,42 @@ class Segment:
         return self.out
 
 
+SPREAD_WEIGHT = np.asarray([1.0, 1.52, 0.77], dtype=np.float32)
+
+
+def spread_cue(dist, boxes, area, threshold, radius, span):
+    rock, scissors, paper = dist
+    return bool(
+        0.80 * threshold <= area <= 1.55 * threshold
+        and all(b and b[2] >= 0.40 * span for b in boxes)
+        and sum(b[2] for b in boxes) >= span
+        and (area >= threshold or (paper <= 1.15 * scissors and 1.25 * paper < rock))
+        and min(scissors, paper) < rock
+        and paper < 1.22 * radius[2]
+        and paper <= 1.65 * scissors
+        and scissors < 1.5 * paper
+    )
+
+
 class Model:
     def __init__(self, file, native=False):
         with np.load(str(file)) as d:
             self.examples = np.ascontiguousarray(d["examples"], dtype=np.float32)
             self.radius = d["radius"]
+            self.spread = float(d["spread"]) if "spread" in d.files else None
+            self.detail = None
             self.bhn = bool(d["bhn"])
+            self.version = int(d["version"]) if "version" in d.files else 1
+            if self.version not in (1, 2):
+                raise ValueError("unknown feature version")
+        self.span = None
+        if self.spread and self.version == 2:
+            # Unrotated exemplars from the current session come first. Each
+            # stores width as 21*w/80, boxes report twice that pixel size.
+            widths = self.examples[:, :, :15:5, -2].sum(axis=0) * (160.0 / 21)
+            self.span = float(
+                max(1.18 * np.median(widths[1]), 0.93 * np.median(widths[2]))
+            )
         if native and (
             self.examples.ndim != 4
             or self.examples.shape[:2] != (2, 3)
@@ -134,13 +178,32 @@ class Model:
         if not self.native:
             return self.describe(bgr(buf), mask)
         binary = self.native(buf)
-        return self.classify([shape(binary[:, :80]), shape(binary[:, 80:])], binary)
+        return self.classify(
+            [shape(binary[:, :80], self.version), shape(binary[:, 80:], self.version)],
+            binary,
+        )
+
+    def from_pl(self, mask):
+        """RPS1 masks are raw threshold bits. They replace software colour filtering."""
+        if self.bhn or mask.shape != (60, 160) or mask.dtype != np.bool_:
+            raise ValueError("expected RPS1 boolean stereo mask")
+        raw = mask.astype(np.uint8) * 255
+        if self.native:
+            self.native.finish(raw.ctypes.data, self.native.tmp.ctypes.data)
+            binary = raw
+        else:
+            binary = np.hstack([clean(raw[:, :80]), clean(raw[:, 80:])])
+        return self.classify(
+            [shape(binary[:, :80], self.version), shape(binary[:, 80:], self.version)],
+            binary,
+        )
 
     def describe(self, frame, mask=None):
-        items, binary = features(frame, mask if self.bhn else None)
+        items, binary = features(frame, mask if self.bhn else None, self.version)
         return self.classify(items, binary)
 
     def classify(self, items, binary):
+        self.detail = None
         scores = []
         boxes = []
         for side, item in enumerate(items):
@@ -156,6 +219,17 @@ class Model:
         if not scores:
             return -1, 0.0, boxes, binary
         distance = sum(scores) / len(scores)
+        if self.span and len(scores) == 2:
+            # Only break a close V/open-hand contest. Preserve the rock
+            # distance, reject distant shapes and large one-sided clutter.
+            area = cv2.countNonZero(binary)
+            revised = spread_cue(
+                distance, boxes, area, self.spread, self.radius, self.span
+            )
+            if revised:
+                scores = [q * SPREAD_WEIGHT for q in scores]
+                distance = sum(scores) / len(scores)
+            self.detail = (revised, distance)
         label = int(np.argmin(distance))
         best, second = sorted(distance)[:2]
         gap = (second - best) / (second + 1e-6)
@@ -172,3 +246,16 @@ class Model:
         if any(q[label] > np.min(q) * 1.55 + 6 for q in scores):
             return -1, 0.0, boxes, binary
         return label, conf, boxes, binary
+
+
+def evidence(boxes, binary):
+    """Presence is intentionally independent of the classifier's rejection."""
+    area = cv2.countNonZero(binary)
+    present = any(boxes) or area >= 730
+    # Require a plausible region in both views before locking. At least
+    # one view must show the hand close to the middle of the frame.
+    inside = any(
+        30 <= x + w / 2 <= 130 and 17 <= y + h / 2 <= 103 and w >= 38
+        for x, y, w, h in (b for b in boxes if b is not None)
+    )
+    return present, bool(inside and all(boxes) and area >= 720), area

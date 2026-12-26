@@ -13,7 +13,7 @@ from socketserver import ThreadingMixIn
 import cv2
 import numpy as np
 from duel import Duel
-from vision import Model
+from vision import Model, evidence
 
 HERE = Path(__file__).resolve().parent
 
@@ -161,9 +161,12 @@ def loop(pairs, model, feed, seconds, log):
             max_cost = 0
             round_first = stamp
             round_n = n
-        label, conf, boxes, _ = model.detect(buf, mask)
+        label, conf, boxes, binary = (
+            model.from_pl(mask) if feed.source == "RPS1" else model.detect(buf, mask)
+        )
+        present, eligible, area = evidence(boxes, binary)
         t = stamp - game.t0 if game.t0 is not None else None
-        phase = game.update(seq, stamp, label, conf)
+        phase = game.update(seq, stamp, label, conf, present, eligible, area)
         cost = round(1000 * (time.monotonic() - start), 2)
         max_cost = max(max_cost, cost)
         freq.append(stamp)
@@ -172,7 +175,22 @@ def loop(pairs, model, feed, seconds, log):
         changed = phase != previous or locked
         previous = phase
         if t is not None and t >= game.GO - 600000:
-            trace.append([int(t - game.GO), seq, label, round(conf, 3)])
+            trace.append(
+                [
+                    int(t - game.GO),
+                    seq,
+                    label,
+                    round(conf, 3),
+                    int(present),
+                    int(eligible),
+                    area,
+                    [int(model.detail[0])]
+                    + [round(float(d), 1) for d in model.detail[1]]
+                    if model.detail
+                    else [],
+                    boxes,
+                ]
+            )
         save = t is not None and t >= game.GO - 500000
         jpeg = None
         if (feed.clients or save) and (stamp - last_jpg >= 60000 or changed):
@@ -205,12 +223,16 @@ def loop(pairs, model, feed, seconds, log):
             state = {
                 "phase": phase,
                 "source": feed.source,
+                "mode": "entry-v2-span",
                 "round": game.round,
                 "seq": seq,
                 "player": label,
                 "score": round(conf, 2),
                 "box": boxes[0],
                 "ready": game.ready,
+                "present": present,
+                "entered": game.entry_us is not None,
+                "eligible": eligible,
                 "hz": rate,
                 "gaps": game.gaps,
                 "stamp": int(stamp),
@@ -264,6 +286,11 @@ def recording(path):
 
 def main():
     p = argparse.ArgumentParser()
+    p.add_argument(
+        "--rps1",
+        action="store_true",
+        help="only for a cold-booted RPS1 board, never stock J6",
+    )
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--peer", default="127.0.0.1")
     p.add_argument("--port", type=int, default=18769)
@@ -277,7 +304,15 @@ def main():
     if a.offline and (a.host != "127.0.0.1" or a.peer != "127.0.0.1"):
         p.error("local replay only")
     net = Model(a.model, native=not a.offline)
-    feed = Feed("replay" if a.offline else ("BHN1" if net.bhn else "J6"))
+    if net.version != 2:
+        p.error("Entry mode requires a new v2 calibration, see learn.py")
+    if a.rps1 and (a.offline or net.bhn):
+        p.error("RPS1 requires the matching board and a J6 colour model")
+    if not net.span:
+        p.error("Rebuild the v2 model with learned area statistics")
+    feed = Feed(
+        "RPS1" if a.rps1 else "replay" if a.offline else ("BHN1" if net.bhn else "J6")
+    )
     with HTTP((a.host, a.port), Web) as http:
         http.feed = feed
         http.peer = a.peer
@@ -290,7 +325,7 @@ def main():
             else:
                 from camera import camera
 
-                with camera(net.bhn) as pairs:
+                with camera(net.bhn, rps1=a.rps1) as pairs:
                     loop(pairs, net, feed, a.seconds, a.log)
         finally:
             feed.stop.set()

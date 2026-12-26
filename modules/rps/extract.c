@@ -37,6 +37,15 @@ static void morph(const uint8_t *in, uint8_t *out, int grow){
         out+=STRIDE;
     }
 }
+static void clean(uint8_t *result, uint8_t *scratch){
+    morph(result,scratch,0); morph(scratch,result,1);
+    morph(result,scratch,1); morph(scratch,result,0);
+}
+// RPS1 supplies a raw 0/255 image instead of two calls to eye().
+void finish_mask(uint8_t *result, uint8_t *scratch){
+    clean(result,scratch);
+    clean(result+W,scratch+W);
+}
 // Average each group of 2x2 decimated pixels, then a 3x3 box in the
 // reduced domain. Keeping the first rounding matches OpenCV INTER_AREA.
 static void eye(const uint16_t *input, uint8_t *result, uint8_t *scratch){
@@ -71,8 +80,7 @@ static void eye(const uint16_t *input, uint8_t *result, uint8_t *scratch){
             o[i]=(l>=40 && l<=254 && cr>=min_cr && cr<=168 && cb>=75 && cb<=131)?255:0;
         }
     }
-    morph(result,scratch,0); morph(scratch,result,1);
-    morph(result,scratch,1); morph(scratch,result,0);
+    clean(result,scratch);
 }
 void segment_half(const uint16_t *p, uint8_t *out, uint8_t *tmp){
     eye(p,out,tmp);
@@ -101,3 +109,15 @@ void distances(const float *item, const float *templates, float *out, int n) {
         out[k]=sum;
     }
 }
+
+#ifdef __arm__
+// MMIO base is the PYNQ-owned 4 KiB ingress mapping, not a physical pointer.
+// One read after each index write. AXI-Lite is accessed as Device memory.
+void read_rps1(volatile uint32_t *regs, uint32_t *out) {
+    for(uint32_t i=0;i<300;i++) {
+        regs[0x8c / 4] = i;
+        __asm__ volatile ("dmb sy" ::: "memory");
+        out[i] = regs[0x90 / 4];
+    }
+}
+#endif

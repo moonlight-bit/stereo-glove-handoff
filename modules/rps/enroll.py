@@ -28,6 +28,35 @@ PAGE = """<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport c
 async function tick(){try{let r=await(await fetch('/state',{cache:'no-store'})).json();hz.innerText=r.hz+' Hz';cue.innerText=r.cue;bar.value=r.ratio;tip.innerText=r.tip;go.disabled=!r.ready;if(!r.done)document.getElementById('image').src='/frame?'+Date.now();if(r.done)return}catch(e){cue.innerText='相机已停止';go.disabled=true}setTimeout(tick,80)}tick()</script></html>""".encode()
 
 
+ENTRY = (
+    PAGE.decode()
+    .replace(
+        "开始时先移开手。看到「握拳准备」再把手放进画面，拳头正对镜头，手腕位置保持不动。两幅图里都要看全手指。",
+        "看到「移出画面」就把手完全移开，在画外摆好下一招。看到「入镜」再把手伸到中央，保持到下次提示。",
+    )
+    .replace("单手校准", "画外出拳校准")
+    .replace(
+        "cue.innerText=r.cue;",
+        "cue.innerText=r.cue;cue.style.color=r.cue.startsWith('入镜')?'#91ffda':'#ffde94';",
+    )
+    .encode()
+)
+
+
+def entry_phase(t):
+    if t < 2.5:
+        return -1, -2, "请保持空场", "手在两幅画面外，等提示再入镜。"
+    turn = int((t - 2.5) / 3.6)
+    if turn >= len(ORDER):
+        return -1, -4, "已完成，可以收手", "校准结束。"
+    action = t - 2.5 - turn * 3.6
+    label = ORDER[turn]
+    ready = action < 1.6
+    cue = ("移出画面　准备" if ready else "入镜　") + LABELS[label].split()[0]
+    msg = "在画外准备好手势。" if ready else "保持手势，直到提示移出。"
+    return turn, -1 if ready else label, cue, f"第 {turn + 1}/12 次　{msg}"
+
+
 def phase(t):
     if t < 3.5:
         return -1, -2, "移出画面　采集空桌", "双手放到镜头之外，稍后按提示出拳。"
@@ -46,7 +75,7 @@ def collect(a):
     done = False
     jpg = b""
     status = {}
-    end = 3.5 + len(ORDER) * 2.6
+    end = 2.5 + len(ORDER) * 3.6 if a.entry else 3.5 + len(ORDER) * 2.6
 
     class UI(http.BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -62,7 +91,7 @@ def collect(a):
 
         def do_GET(self):
             if self.path == "/":
-                return self.send(PAGE, "text/html;charset=utf-8")
+                return self.send(ENTRY if a.entry else PAGE, "text/html;charset=utf-8")
             if self.path.startswith("/frame?"):
                 return self.send(jpg, "image/jpeg")
             if self.path == "/state":
@@ -102,10 +131,12 @@ def collect(a):
             if t < 0:
                 cue, tip = (
                     "先试摆，再移开手按开始",
-                    "约 35 秒，12 次出拳。只在本机保存本次校准。",
+                    "约 46 秒，12 次画外出拳，仅保存在本机。"
+                    if a.entry
+                    else "约 35 秒，12 次出拳。只在本机保存本次校准。",
                 )
             else:
-                turn, label, cue, tip = phase(t)
+                turn, label, cue, tip = entry_phase(t) if a.entry else phase(t)
                 if label != -4:
                     rows.append((seq, stamp, t, turn, label))
                     masks.append(np.packbits(mask, bitorder="little"))
@@ -127,7 +158,14 @@ def collect(a):
             if done:
                 break
     if done:
-        np.savez(a.out / "take.npz", rows=rows, masks=masks, pixels=images, bhn=a.bhn)
+        np.savez(
+            a.out / "take.npz",
+            rows=rows,
+            masks=masks,
+            pixels=images,
+            bhn=a.bhn,
+            entry=a.entry,
+        )
         print("SAVED", len(rows), flush=True)
         time.sleep(8)
     server.shutdown()
@@ -135,6 +173,7 @@ def collect(a):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
+    p.add_argument("--entry", action="store_true")
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--host", default="192.168.137.99")
     p.add_argument("--bhn", action="store_true")
