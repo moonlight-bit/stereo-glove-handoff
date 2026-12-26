@@ -13,7 +13,7 @@ from socketserver import ThreadingMixIn
 import cv2
 import numpy as np
 from duel import Duel
-from vision import Model, evidence
+from vision import MaskComparator, Model, evidence
 
 HERE = Path(__file__).resolve().parent
 
@@ -36,6 +36,32 @@ class Feed:
         self.source = source
         self.html = (HERE / "index.html").read_bytes()
         self.clients = 0
+        self.pending_view = None
+        self.view_ms = None
+        self.publish_ms = None
+
+    def await_view(self, number, seq, acquired):
+        # Both timestamps belong to the board. No browser clock is
+        # needed. The receipt never affects the game.
+        with self.changed:
+            self.pending_view = (f"/view/{number}/{seq}", acquired)
+            self.publish_ms = round(1000 * (time.monotonic() - acquired), 2)
+            self.view_ms = None
+
+    def acknowledge(self, path):
+        with self.changed:
+            if self.pending_view is None or path != self.pending_view[0]:
+                return False
+            self.view_ms = round(1000 * (time.monotonic() - self.pending_view[1]), 2)
+            self.pending_view = None
+            return True
+
+    def finish_view(self):
+        with self.changed:
+            self.pending_view = None
+            times = (self.publish_ms, self.view_ms)
+            self.publish_ms = self.view_ms = None
+            return times
 
     def publish(self, state):
         with self.changed:
@@ -63,10 +89,14 @@ class Web(BaseHTTPRequestHandler):
         f = self.server.feed
         if (
             self.headers.get("Host") != self.server.address_text
-            or self.path not in ("/go", "/stop")
+            or (
+                self.path not in ("/go", "/stop") and not self.path.startswith("/view/")
+            )
             or self.headers.get("Origin") != "http://" + self.server.address_text
         ):
             return self.send_error(403)
+        if self.path.startswith("/view/"):
+            return self.answer(b"{}", code=200 if f.acknowledge(self.path) else 409)
         with f.changed:
             if self.path == "/stop":
                 f.stop.set()
@@ -134,8 +164,18 @@ def preview(buf):
     return base64.b64encode(cv2.imencode(".jpg", frame, [1, 86])[1]).decode("ascii")
 
 
-def loop(pairs, model, feed, seconds, log):
-    game = Duel()
+def loop(pairs, model, feed, seconds, log, fast=True, timing=None, verify_lock=False):
+    compare = MaskComparator() if verify_lock else None
+    game = Duel(fast=fast)
+    # Timing starts at PS ownership of the first identified foreground
+    # frame. Keep this separate from the PL source-clock statistic.
+    acquired_frames = {}
+    capture_waits = {}
+    lock_host_ms = None
+    compute = []
+    readout = []
+    rearm = []
+    transfer = deque(maxlen=120)
     first = last_emit = last_jpg = 0
     freq = deque(maxlen=120)
     costs = deque(maxlen=120)
@@ -159,6 +199,12 @@ def loop(pairs, model, feed, seconds, log):
             history = []
             feed.replay = []
             max_cost = 0
+            acquired_frames.clear()
+            capture_waits.clear()
+            lock_host_ms = None
+            compute.clear()
+            readout.clear()
+            rearm.clear()
             round_first = stamp
             round_n = n
         label, conf, boxes, binary = (
@@ -166,8 +212,23 @@ def loop(pairs, model, feed, seconds, log):
         )
         present, eligible, area = evidence(boxes, binary)
         t = stamp - game.t0 if game.t0 is not None else None
-        phase = game.update(seq, stamp, label, conf, present, eligible, area)
-        cost = round(1000 * (time.monotonic() - start), 2)
+        phase = game.update(seq, stamp, label, conf, present, eligible, area, boxes)
+        finished = time.monotonic()
+        cost = round(1000 * (finished - start), 2)
+        if timing is not None:
+            elapsed_ms = (finished - timing["acquired"]) * 1000
+            transfer.append(elapsed_ms)
+            if t is not None:
+                if t >= game.GO - game.GRACE:
+                    acquired_frames[stamp] = timing["acquired"]
+                    capture_waits[stamp] = timing.get("capture_wait_ms")
+                compute.append(elapsed_ms)
+                readout.append(timing["read_ms"])
+                rearm.append(timing["rearm_ms"])
+                if game.lock_seq == seq and game.first_seen_us in acquired_frames:
+                    lock_host_ms = round(
+                        1000 * (finished - acquired_frames[game.first_seen_us]), 2
+                    )
         max_cost = max(max_cost, cost)
         freq.append(stamp)
         costs.append(cost)
@@ -193,24 +254,48 @@ def loop(pairs, model, feed, seconds, log):
             )
         save = t is not None and t >= game.GO - 500000
         jpeg = None
-        if (feed.clients or save) and (stamp - last_jpg >= 60000 or changed):
-            jpeg = preview(buf)
+        # Publish the immutable choice without waiting for a JPEG. Keep
+        # the same frame leased until it has been stored in the replay.
+        priority = locked and timing is not None
+        pixels = None
+        if priority and compare is not None:
+            pixels = buf() if callable(buf) else buf
+            compare.verify(pixels, mask)
+        if (
+            not priority
+            and (feed.clients or save)
+            and (stamp - last_jpg >= 60000 or changed)
+        ):
+            pixels = buf() if callable(buf) else buf
+            if locked and compare is not None:
+                compare.verify(pixels, mask)
+            jpeg = preview(pixels)
             last_jpg = stamp
-            if save:
-                history.append(
-                    {
-                        "ms": round((t - game.GO) / 1000, 1),
-                        "seq": seq,
-                        "label": label,
-                        "locked": locked,
-                        "jpeg": jpeg,
-                    }
-                )
         if game.last_result and t is not None:
             game.last_result["max_ms"] = max_cost
             game.last_result["hz"] = round(
                 1e6 * (n - round_n) / max(1, stamp - round_first), 2
             )
+            game.last_result["mask_checked"] = (
+                compare is not None and game.lock_seq is not None
+            )
+            if timing is not None:
+                game.last_result["host_ms"] = lock_host_ms
+                wait = capture_waits.get(game.first_seen_us)
+                game.last_result["entry_wait_ms"] = (
+                    round(wait, 3) if wait is not None else None
+                )
+                game.last_result["publish_ms"], game.last_result["view_ack_ms"] = (
+                    feed.finish_view()
+                )
+                for k, v in (
+                    ("pipeline_ms", compute),
+                    ("mask_read_ms", readout),
+                    ("rearm_ms", rearm),
+                ):
+                    game.last_result[k] = [
+                        round(float(x), 3) for x in np.percentile(v, [50, 95, 100])
+                    ]
             feed.replay = history
             record = {"result": game.last_result, "trace": trace}
             print("ROUND", json.dumps(game.last_result), flush=True)
@@ -223,7 +308,10 @@ def loop(pairs, model, feed, seconds, log):
             state = {
                 "phase": phase,
                 "source": feed.source,
-                "mode": "entry-v2-span",
+                "mode": "entry-v3" if fast else "entry-v2-span",
+                "pipeline_ms": round(sum(transfer) / len(transfer), 2)
+                if transfer
+                else None,
                 "round": game.round,
                 "seq": seq,
                 "player": label,
@@ -244,9 +332,26 @@ def loop(pairs, model, feed, seconds, log):
                 "lock": None if not getattr(game, "lock_us", None) else game.lock_seq,
                 "jpeg": jpeg,
             }
+            if locked and timing is not None and game.first_seen_us in acquired_frames:
+                feed.await_view(game.round, seq, acquired_frames[game.first_seen_us])
             feed.publish(state)
             if feed.next.is_set() and t is not None:
                 feed.next.clear()
+        if priority and save:
+            if pixels is None:
+                pixels = buf() if callable(buf) else buf
+            jpeg = preview(pixels)
+            last_jpg = stamp
+        if save and jpeg is not None:
+            history.append(
+                {
+                    "ms": round((t - game.GO) / 1000, 1),
+                    "seq": seq,
+                    "label": label,
+                    "locked": locked,
+                    "jpeg": jpeg,
+                }
+            )
     print(
         "STOPPED frames",
         n,
@@ -291,6 +396,14 @@ def main():
         action="store_true",
         help="only for a cold-booted RPS1 board, never stock J6",
     )
+    p.add_argument(
+        "--conservative", action="store_true", help="use the original five-vote rule"
+    )
+    p.add_argument(
+        "--verify-lock",
+        action="store_true",
+        help="compare the locked PL mask with the leased RGB565 frame",
+    )
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--peer", default="127.0.0.1")
     p.add_argument("--port", type=int, default=18769)
@@ -303,6 +416,8 @@ def main():
     a = p.parse_args()
     if a.offline and (a.host != "127.0.0.1" or a.peer != "127.0.0.1"):
         p.error("local replay only")
+    if a.verify_lock and not a.rps1:
+        p.error("--verify-lock requires --rps1")
     net = Model(a.model, native=not a.offline)
     if net.version != 2:
         p.error("Entry mode requires a new v2 calibration, see learn.py")
@@ -321,12 +436,29 @@ def main():
         print("HTTP", http.address_text, flush=True)
         try:
             if a.offline:
-                loop(recording(a.offline), net, feed, a.seconds, a.log)
+                loop(
+                    recording(a.offline),
+                    net,
+                    feed,
+                    a.seconds,
+                    a.log,
+                    fast=not a.conservative,
+                )
             else:
                 from camera import camera
 
-                with camera(net.bhn, rps1=a.rps1) as pairs:
-                    loop(pairs, net, feed, a.seconds, a.log)
+                timing = {}
+                with camera(net.bhn, rps1=a.rps1, lazy=a.rps1, timing=timing) as pairs:
+                    loop(
+                        pairs,
+                        net,
+                        feed,
+                        a.seconds,
+                        a.log,
+                        fast=not a.conservative,
+                        timing=timing,
+                        verify_lock=a.verify_lock,
+                    )
         finally:
             feed.stop.set()
             http.shutdown()

@@ -80,7 +80,12 @@ static void eye(const uint16_t *input, uint8_t *result, uint8_t *scratch){
             o[i]=(l>=40 && l<=254 && cr>=min_cr && cr<=168 && cb>=75 && cb<=131)?255:0;
         }
     }
-    clean(result,scratch);
+    if (scratch) clean(result,scratch);
+}
+// Diagnostic reference before morphology. Never write to PL registers here.
+void reference_mask(const uint16_t *p, uint8_t *out){
+    eye(p,out,0);
+    eye(p+2*W,out+W,0);
 }
 void segment_half(const uint16_t *p, uint8_t *out, uint8_t *tmp){
     eye(p,out,tmp);
@@ -108,6 +113,25 @@ void distances(const float *item, const float *templates, float *out, int n) {
         }
         out[k]=sum;
     }
+}
+
+// Unpack the 300 little-endian words into NumPy bool bytes. The
+// left/right boundary bisects the third word in each 160-bit row.
+uint32_t unpack_rps1(const uint32_t *words, uint8_t *mask) {
+    uint32_t counts=0;
+    for (int y=0;y<H;y++) {
+        for (int side=0;side<2;side++) {
+            uint32_t bits=0;
+            for (int x=0;x<W;x++) {
+                int i=y*STRIDE+side*W+x;
+                uint8_t b=(words[i>>5]>>(i&31))&1u;
+                mask[i]=b;
+                bits+=b;
+            }
+            counts+=bits<<(side*16);
+        }
+    }
+    return counts;
 }
 
 #ifdef __arm__

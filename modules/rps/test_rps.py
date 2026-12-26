@@ -7,11 +7,34 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from camera import read_checked, rps_reader, unpack_rps
+from arena import Feed
+from camera import MaskDecoder, read_checked, rps_reader, unpack_rps
 from duel import COUNTER, PAPER, ROCK, SCISSORS, Duel, outcome
 from enroll import phase
 from learn import frames
-from vision import Model, Segment, bgr, features, spread_cue
+from vision import MaskComparator, Model, Segment, bgr, features, shape_hint, spread_cue
+
+
+class ViewTests(unittest.TestCase):
+    def test_only_first_matching_receipt_counts(self):
+        from unittest.mock import patch
+
+        feed = Feed("RPS1")
+        with patch("arena.time.monotonic", side_effect=[1.082, 1.096]):
+            self.assertFalse(feed.acknowledge("/view/1/0"))
+            feed.await_view(1, 0, 1.0)
+            self.assertFalse(feed.acknowledge("/view/1/1"))
+            self.assertFalse(feed.acknowledge("/view/2/0"))
+            self.assertTrue(feed.acknowledge("/view/1/0"))
+            self.assertFalse(feed.acknowledge("/view/1/0"))
+            self.assertEqual(feed.finish_view(), (82.0, 96.0))
+            self.assertEqual(feed.finish_view(), (None, None))
+
+    def test_background_tab_is_not_zero_latency(self):
+        feed = Feed("RPS1")
+        feed.await_view(1, 100, 1.0)
+        self.assertIsNone(feed.finish_view()[1])
+        self.assertFalse(feed.acknowledge("/view/1/100"))
 
 
 class RuleTests(unittest.TestCase):
@@ -131,7 +154,191 @@ class EntryTests(unittest.TestCase):
         self.assertEqual(self.play(PAPER, late=ROCK)["winner"], "human")
 
 
+class AdaptiveLockTests(unittest.TestCase):
+    box = ((14, 30, 96, 68), (34, 30, 92, 74))
+
+    def ready(self, fast=True):
+        g = Duel(fast=fast)
+        g.update(0, 0, -1, 0)
+        g.start()
+        for i in range(1, 192):
+            g.update(i, i * 15625, -1, 0)
+        self.assertTrue(g.ready)
+        return g
+
+    def feed(self, g, i, y=SCISSORS, q=0.85, area=2600, boxes=None):
+        return g.update(
+            i + 192,
+            g.GO + i * 15625,
+            y,
+            q,
+            y >= 0,
+            True,
+            area,
+            self.box if boxes is None else boxes,
+        )
+
+    def test_quick_lock_is_immutable_and_scoring_is_independent(self):
+        for label in (SCISSORS, PAPER, ROCK):
+            g = self.ready()
+            for i in range(5):
+                self.feed(g, i, label)
+            self.assertTrue(g.fast_lock)
+            self.assertEqual(
+                g.lock_us - g.first_seen_us, 46875 if label == SCISSORS else 62500
+            )
+            seq = g.lock_seq
+            for i in range(5, 45):
+                self.feed(g, i, COUNTER[COUNTER[label]])
+            self.assertEqual(g.lock_seq, seq)
+            self.assertEqual(g.last_result["winner"], "human")
+            self.assertTrue(g.last_result["fast_lock"])
+            self.assertGreater(g.last_result["final_ms"], g.last_result["lock_ms"])
+
+    def test_partial_or_ambiguous_hands_wait(self):
+        for k in (
+            "partial",
+            "flicker",
+            "conflict",
+            "low",
+            "single",
+            "area",
+            "width",
+            "slow",
+        ):
+            g = self.ready(fast=k != "slow")
+            for i in range(5):
+                label = PAPER if i == 2 and k == "conflict" else ROCK
+                if i == 2 and k == "flicker":
+                    label = -1
+                q = 0.69 if k == "low" else 0.9
+                boxes = self.box
+                if k == "single":
+                    boxes = [None, self.box[1]]
+                if k == "partial" or (k == "width" and i == 3):
+                    boxes = [(0, 0, 32, 70), self.box[1]]
+                self.feed(
+                    g, i, label, q, 1600 if k == "area" and i == 3 else 2600, boxes
+                )
+            self.assertIsNone(g.choice, k)
+
+    def test_gap_does_not_restart_latency_clock(self):
+        g = self.ready()
+        for i in (0, 1, 2, 4, 5, 6, 7):  # skip before the earliest V lock
+            self.feed(g, i)
+        self.assertIsNone(g.choice)
+        for i in range(8, 48):
+            self.feed(g, i)
+        self.assertEqual(g.last_result["gaps"], 1)
+        self.assertEqual(g.last_result["entry_ms"], 0)
+        self.assertGreater(g.last_result["reaction_ms"], 100)
+
+    def test_cue_grace_retains_negative_timestamp_and_needs_clear(self):
+        for advance in (1, 2, 3):
+            g = Duel()
+            g.update(0, 0, -1, 0)
+            g.start()
+            for i in range(1, 235):
+                seen = i >= 192 - advance
+                phase = g.update(
+                    i,
+                    i * 15625,
+                    SCISSORS if seen else -1,
+                    0.92 if seen else 0.0,
+                    seen,
+                    seen,
+                    2500 if seen else 0,
+                    self.box if seen else None,
+                )
+                if i < 192:
+                    self.assertIsNone(g.choice)
+                if phase == "result":
+                    break
+            r = g.last_result
+            if advance <= 2:
+                self.assertEqual(r["entry_ms"], round(-15.625 * advance, 1))
+                self.assertAlmostEqual(
+                    r["reaction_ms"], r["lock_ms"] - r["entry_ms"], delta=0.11
+                )
+                self.assertEqual(r["winner"], "machine")
+            else:
+                self.assertEqual(r["reason"], "ready")
+
+    def test_receding_span_does_not_lock_a_transient_palm(self):
+        g = self.ready()
+        for i, w in enumerate((114, 112, 112, 102, 96)):
+            self.feed(g, i, PAPER, 0.87, 3000, ((0, 0, w, 80), (30, 0, w, 80)))
+        self.assertIsNone(g.choice)
+        for i in range(5, 50):
+            self.feed(g, i, SCISSORS)
+        self.assertEqual(g.last_result["predicted"], SCISSORS)
+
+    def test_gap_at_cue_invalidates_empty_preparation(self):
+        g = self.ready()
+        for i in range(1, 12):
+            self.feed(g, i)
+        self.assertEqual(g.last_result["reason"], "ready")
+
+    def test_fast_palm_needs_support_without_conflict(self):
+        b = ((0, 14, 120, 92), (12, 6, 142, 94))
+        for prev in (-1, SCISSORS, ROCK):
+            g = self.ready()
+            for i in range(5):
+                label = prev if i < 3 else PAPER
+                g.update(
+                    i + 192,
+                    g.GO + i * 15625,
+                    label,
+                    0.9 if label >= 0 else 0.0,
+                    True,
+                    True,
+                    2200,
+                    b,
+                )
+            self.assertEqual(g.choice is not None, prev == -1)
+
+    def test_truncated_fist_requires_four_strong_pairs(self):
+        b = ((0, 12, 44, 82), (0, 10, 88, 88))
+        for q in (0.65, 0.88):
+            g = self.ready()
+            for i in range(5):
+                self.feed(g, i, ROCK, q, 2050, b)
+            self.assertEqual(g.choice is not None, q > 0.75)
+
+
 class RPS1Tests(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("RPS_NATIVE"), "requires desktop shared library")
+    def test_native_unpack_including_eye_seam(self):
+        words = np.zeros(300, np.uint32)
+        decoder = MaskDecoder(words, os.environ["RPS_NATIVE"])
+        for fill in (0, 0xFFFFFFFF, 0x5555AAAA):
+            words.fill(fill)
+            counts = 0 if fill == 0 else (4800 if fill == 0xFFFFFFFF else 2400) * 65537
+            self.assertTrue(np.array_equal(decoder(counts), unpack_rps(words, counts)))
+        words.fill(0)
+        words[2] = 1 << 16
+        self.assertTrue(decoder(1 << 16)[0, 80])
+        with self.assertRaises(RuntimeError):
+            decoder(1)
+        words[2] = 1 << 15
+        self.assertTrue(decoder(1)[0, 79])
+        with self.assertRaises(ValueError):
+            MaskDecoder(words[1:], os.environ["RPS_NATIVE"])
+
+    @unittest.skipUnless(os.getenv("RPS_NATIVE"), "requires desktop shared library")
+    def test_locked_frame_raw_equivalence(self):
+        checker = MaskComparator(os.environ["RPS_NATIVE"])
+        image = np.zeros((120, 320), np.uint16)
+        image[:, 160:] = 0xAC30
+        mask = np.zeros((60, 160), bool)
+        mask[:, 80:] = True
+        checker.verify(image, mask)
+        mask[22, 56] = True
+        with self.assertRaises(RuntimeError):
+            checker.verify(image, mask)
+        with self.assertRaises(ValueError):
+            checker.verify(image[:, ::2], mask)
+
     def test_mask_lease_and_endianness(self):
         words = np.zeros(300, np.uint32)
 
@@ -196,6 +403,13 @@ class RPS1Tests(unittest.TestCase):
 
 
 class ImageTests(unittest.TestCase):
+    def test_near_camera_shape_hint(self):
+        self.assertTrue(shape_hint([98, 62, 70], 3550, 3500, 0.85, 0.77))
+        self.assertFalse(shape_hint([98, 62, 70], 3550, 3500, 0.72, 0.77))
+        self.assertFalse(shape_hint([98, 62, 42], 3550, 3500, 0.85, 0.77))
+        self.assertFalse(shape_hint([98, 62, 70], 3550, 3500, 0.85, None))
+        self.assertFalse(shape_hint([98, 62, 70], 4300, 3500, 0.85, 0.77))
+
     def test_size_is_not_a_classifier(self):
         b = [(0, 10, 132, 60)] * 2
 
@@ -210,6 +424,10 @@ class ImageTests(unittest.TestCase):
         self.assertFalse(cue([150, 18, 80]))
         self.assertFalse(cue([44, 64, 80]))
         self.assertFalse(cue([150, 120, 135]))
+        clipped = [(16, 0, 144, 120), (50, 0, 110, 120)]
+        self.assertTrue(cue([94, 62, 77], 4450, clipped))
+        self.assertFalse(cue([94, 62, 77], 3500, clipped))
+        self.assertFalse(cue([94, 62, 77], 4450, [(0, 0, 144, 120), (0, 0, 110, 120)]))
 
     def test_cue_clock(self):
         rows = []

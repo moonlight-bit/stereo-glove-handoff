@@ -3,6 +3,7 @@
 import ctypes as ct
 import json
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,12 +22,16 @@ def rps_reader(control):
         and array.flags.c_contiguous
         and array.nbytes >= 148
     ):
-        fn = ct.CDLL(str(Path(__file__).resolve().with_name("extract.so"))).read_rps1
+        # Keep the GIL during this bounded MMIO burst (about 0.35 ms).
+        # Waking a web thread here can cost the next frame boundary.
+        fn = ct.PyDLL(str(Path(__file__).resolve().with_name("extract.so"))).read_rps1
         fn.argtypes = [ct.c_void_p, ct.c_void_p]
         fn.restype = None
 
+        registers = array.ctypes.data
+
         def read(dst):
-            fn(array.ctypes.data, dst.ctypes.data)
+            fn(registers, dst.ctypes.data)
 
         return read
 
@@ -64,11 +69,60 @@ def unpack_rps(words, counts):
     return mask
 
 
+class MaskDecoder:
+    """Words and mask live for one camera stream. Decode after rearm."""
+
+    def __init__(self, words, library=None):
+        if (
+            words.dtype != np.uint32
+            or words.shape != (300,)
+            or not words.flags.c_contiguous
+        ):
+            raise ValueError("expected 300 consecutive uint32 words")
+        self.words = words
+        self.mask = np.empty((60, 160), np.bool_)
+        self.decode = ct.CDLL(
+            str(library or Path(__file__).resolve().with_name("extract.so"))
+        ).unpack_rps1
+        self.decode.argtypes = [ct.c_void_p, ct.c_void_p]
+        self.decode.restype = ct.c_uint32
+        self.inputs = words.ctypes.data, self.mask.ctypes.data
+
+    def __call__(self, counts):
+        if self.decode(*self.inputs) != counts:
+            raise RuntimeError("RPS1 population mismatch")
+        return self.mask
+
+
+def verify_image(root):
+    """Reject an unmatched release before opening the PL control mapping."""
+    import hashlib
+
+    from pynq import PL
+
+    marker = json.loads((root / "board/rps1.json").read_text())
+    bit = Path(PL.bitfile_name).resolve()
+    if (
+        marker.get("signature") != "RPS1"
+        or bit != root / "board/pl_stereo_native60.bit"
+    ):
+        raise RuntimeError("Boot this RPS1 release from cold first")
+    if [
+        hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in (bit, bit.with_suffix(".hwh"))
+    ] != marker["pair"]:
+        raise RuntimeError("RPS1 pair mismatch")
+
+
 @contextmanager
-def camera(bhn=False, rps1=False):
+def camera(bhn=False, rps1=False, *, timing=None, lazy=False):
     if bhn and rps1:
         raise ValueError("BHN1 and RPS1 require different images")
+    if lazy and not rps1:
+        raise ValueError("Lazy preview requires RPS1")
     root = Path.cwd()
+    if rps1:
+        verify_image(root)
     sys.path.insert(0, str(root / "modules/vision/vivado/vga60/runtime"))
     sys.path.insert(0, str(root / "bhn1"))
     if bhn:
@@ -81,6 +135,7 @@ def camera(bhn=False, rps1=False):
     load.restype = None
     buf = np.empty((120, 320), np.uint16)
     words = np.empty(300, dtype=np.uint32)
+    decode = MaskDecoder(words) if rps1 else None
     hw = v.open_hardware(cfg, pclk=True, hold_sof=False)
     try:
         if hw.control.read(0x58) != 10:
@@ -95,27 +150,56 @@ def camera(bhn=False, rps1=False):
         base = ct.addressof(ct.c_char.from_buffer(hw.mem))
         print("Camera", kind, flush=True)
 
+        def preview_loader(token):
+            # The capture slot remains leased until the generator advances.
+            # The next capture runs concurrently into a distinct slot.
+            def pixels():
+                if hw.closed or hw.token != token:
+                    raise RuntimeError("Expired preview lease")
+                load(base + token["base"] - v.BASE, buf.ctypes.data)
+                return buf
+
+            return pixels
+
         def pairs():
             n = 0
+            armed = time.monotonic()
             hw.start_capture(v.SLOTS[0])
             while True:
                 tok = hw.acquire_pair()
+                acquired = time.monotonic()
                 if bhn:
                     count = fetch(hw, tok, read, words)
                 elif rps1:
                     count = read_checked(hw.control, tok["frame_id"], read, words)
+                fetched = time.monotonic()
                 n += 1
                 hw.start_capture(v.SLOTS[n % len(v.SLOTS)])
-                load(base + tok["base"] - v.BASE, buf.ctypes.data)
-                hw.release_pair()
+                rearmed = time.monotonic()
+                if not lazy:
+                    load(base + tok["base"] - v.BASE, buf.ctypes.data)
+                    hw.release_pair()
                 mask = unpack(words) if bhn else None
                 if rps1:
-                    mask = unpack_rps(words, count)
+                    mask = decode(count)
                 if bhn and count != int(mask[:, :80].sum()) + (
                     int(mask[:, 80:].sum()) << 16
                 ):
                     raise RuntimeError("inconsistent PL mask")
-                yield tok["frame_id"], tok["timestamp_us"], buf, mask
+                if timing is not None:
+                    timing.update(
+                        acquired=acquired,
+                        capture_wait_ms=(acquired - armed) * 1000,
+                        read_ms=(fetched - acquired) * 1000,
+                        rearm_ms=(rearmed - acquired) * 1000,
+                    )
+                # fetched precedes start_capture of the NEXT buffer. The
+                # actual accepted SOF falls between armed and acquired.
+                armed = fetched
+                pixels = preview_loader(tok) if lazy else buf
+                yield tok["frame_id"], tok["timestamp_us"], pixels, mask
+                if lazy:
+                    hw.release_pair()
 
         yield pairs()
     finally:

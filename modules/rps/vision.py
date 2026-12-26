@@ -128,12 +128,37 @@ class Segment:
 SPREAD_WEIGHT = np.asarray([1.0, 1.52, 0.77], dtype=np.float32)
 
 
+V_WEIGHT = np.asarray([1.0, 0.78, 1.16], dtype=np.float32)
+
+
+def shape_hint(dist, area, threshold, solidity, boundary):
+    """A dense silhouette near the camera is weak evidence of spread.
+    Preserve an unambiguous template decision in either direction.
+    """
+    rock, scissors, paper = dist
+    return (
+        boundary is not None
+        and solidity >= boundary
+        and 0.80 * threshold <= area < 1.15 * threshold
+        and scissors < rock * 0.85
+        and scissors <= 1.10 * paper
+    )
+
+
 def spread_cue(dist, boxes, area, threshold, radius, span):
     rock, scissors, paper = dist
     return bool(
         0.80 * threshold <= area <= 1.55 * threshold
         and all(b and b[2] >= 0.40 * span for b in boxes)
-        and sum(b[2] for b in boxes) >= span
+        and (
+            sum(b[2] for b in boxes) >= span
+            or (
+                area >= 1.15 * threshold
+                and sum(b[2] for b in boxes) >= 0.95 * span
+                and all(b[3] >= 100 for b in boxes)
+                and any(b[0] + b[2] >= 158 for b in boxes)
+            )
+        )
         and (area >= threshold or (paper <= 1.15 * scissors and 1.25 * paper < rock))
         and min(scissors, paper) < rock
         and paper < 1.22 * radius[2]
@@ -153,10 +178,17 @@ class Model:
             self.version = int(d["version"]) if "version" in d.files else 1
             if self.version not in (1, 2):
                 raise ValueError("unknown feature version")
-        self.span = None
+        self.span = self.solidity_boundary = None
         if self.spread and self.version == 2:
             # Unrotated exemplars from the current session come first. Each
             # stores width as 21*w/80, boxes report twice that pixel size.
+            # The first geometry feature is 10 * (contour area / hull area).
+            # Only learn a boundary if this user's classes separate.
+            solid = (
+                np.median(self.examples[:, 1:, :15:5, -5].mean(axis=0), axis=1) * 0.1
+            )
+            if solid[0] - solid[1] >= 0.06:
+                self.solidity_boundary = float(solid.mean())
             widths = self.examples[:, :, :15:5, -2].sum(axis=0) * (160.0 / 21)
             self.span = float(
                 max(1.18 * np.median(widths[1]), 0.93 * np.median(widths[2]))
@@ -226,10 +258,17 @@ class Model:
             revised = spread_cue(
                 distance, boxes, area, self.spread, self.radius, self.span
             )
+            hint = int(revised)
             if revised:
-                scores = [q * SPREAD_WEIGHT for q in scores]
+                solidity = 0.05 * (float(items[0][0][-5]) + float(items[1][0][-5]))
+                if shape_hint(
+                    distance, area, self.spread, solidity, self.solidity_boundary
+                ):
+                    hint = 2
+                weight = V_WEIGHT if hint == 2 else SPREAD_WEIGHT
+                scores = [q * weight for q in scores]
                 distance = sum(scores) / len(scores)
-            self.detail = (revised, distance)
+            self.detail = (hint, distance)
         label = int(np.argmin(distance))
         best, second = sorted(distance)[:2]
         gap = (second - best) / (second + 1e-6)
@@ -259,3 +298,28 @@ def evidence(boxes, binary):
         for x, y, w, h in (b for b in boxes if b is not None)
     )
     return present, bool(inside and all(boxes) and area >= 720), area
+
+
+class MaskComparator:
+    """Only for same-frame equivalence checks. No image or mask is stored."""
+
+    def __init__(self, library=None):
+        lib = ct.CDLL(str(library or Path(__file__).resolve().with_name("extract.so")))
+        self.fn = lib.reference_mask
+        self.fn.argtypes = [ct.c_void_p, ct.c_void_p]
+        self.fn.restype = None
+        self.out = np.empty((60, 160), np.uint8)
+
+    def verify(self, pixels, mask):
+        if (
+            pixels.dtype != np.uint16
+            or pixels.shape != (120, 320)
+            or not pixels.flags.c_contiguous
+            or mask.shape != (60, 160)
+            or mask.dtype != np.bool_
+        ):
+            raise ValueError("bad RPS1 comparison buffers")
+        self.fn(pixels.ctypes.data, self.out.ctypes.data)
+        difference = np.count_nonzero((self.out != 0) != mask)
+        if difference:
+            raise RuntimeError(f"Raw PL mask differs at {difference} cells")

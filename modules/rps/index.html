@@ -122,12 +122,24 @@ $('sound').onclick=()=>{
  $('sound').setAttribute('aria-pressed',String(beepOn));txt('sound',beepOn?'音效开':'音效关');sound(620)
 };
 function message(title,hint){txt('prompt',title);txt('hint',hint)}
+let viewKey='';
+function receipt(s){
+ if(s.phase!=='reveal'||s.lock==null||s.source==='replay'||document.hidden)return;
+ const path='/view/'+s.round+'/'+s.lock;
+ if(path===viewKey)return;
+ viewKey=path;
+ requestAnimationFrame(()=>{
+   if(!document.hidden&&!frames&&latest&&latest.round===s.round&&latest.lock===s.lock){
+     fetch(path,{method:'POST'}).catch(()=>{});
+   }
+ });
+}
 function show(s){
  const r=s.result,pre=s.phase==='count',live=pre||s.phase==='throw'||s.phase==='reveal',has=s.player>=0;
  txt('round','ROUND '+pad(Math.max(1,s.round)));
  txt('left',pad(s.scores.human));txt('right',pad(s.scores.machine));txt('draw','平局 '+s.scores.draw+'　无效 '+s.scores.void);
  txt('status',s.source==='replay'?'录像调试':s.source+' 在线');$('status').className='';
- txt('health','识别 '+s.ms.toFixed(1)+' ms　累计跳帧 '+s.gaps);
+ txt('health',(s.pipeline_ms!=null?'取帧后处理 '+s.pipeline_ms.toFixed(1):'识别 '+s.ms.toFixed(1))+' ms　累计跳帧 '+s.gaps);
  txt('hz',s.hz.toFixed(1)+' Hz');
  if(frames)return;
  if(s.jpeg){
@@ -137,7 +149,7 @@ function show(s){
  txt('tag',s.source==='replay'?'录像 / TEST':'玩家 / LIVE');
  txt('human',r?('本局 · '+(names[r.human]||'未判定')):(names[s.player]||'等待入镜'));
  txt('humanTip',r?('实时 · '+(names[s.player]||'等待入镜')):pre?(s.present?'请移到镜头外':s.ready?'已就绪':'检查空场'):s.present?(s.eligible&&has?'手势可见':'请移到中央'):'画面空闲');
- hand(s.choice);txt('robot',names[s.choice]||(r?'未出拳':live?'观察中':'待机'));
+ hand(s.choice);receipt(s);txt('robot',names[s.choice]||(r?'未出拳':live?'观察中':'待机'));
  txt('robotTip',s.choice==null?'尚未锁定':r?'入镜后 '+Math.round(r.reaction_ms)+' ms':'已锁定');
  const cue=pre?String(Math.ceil(-s.t/1000)):(s.phase==='throw'&&!s.entered&&s.ready?'出拳':'');
  if(document.querySelector('#cue span').textContent!==cue)document.querySelector('#cue span').textContent=cue;
@@ -151,7 +163,7 @@ function show(s){
  if(r){
     const res={human:'你赢了',machine:'机器获胜',draw:'平局',void:'本轮无效'}[r.winner];
     const why={ready:'倒计时结束前请将手移出两幅画面，等到「出拳」再入镜。',empty:'未检测到入镜。请在提示后 2 秒内把手伸到画面中央。',late:'未及时锁定。请在画外摆好手势，入镜后稍停一下。',unclear:'判分时手势不够稳定。看到结果后再收手。'}[r.reason];
-    message(res,why||('你出'+names[r.human]+'，机器出'+names[r.machine]+'。提示到入镜 '+Math.round(r.entry_ms)+' ms，入镜到锁定 '+Math.round(r.reaction_ms)+' ms。'+(r.gaps?'跳过 '+r.gaps+' 帧。':'本轮帧号连续。')));
+    message(res,why||('你出'+names[r.human]+'，机器出'+names[r.machine]+'。'+(r.entry_ms<0?'提前入镜 '+Math.round(-r.entry_ms):'提示到入镜 '+Math.round(r.entry_ms))+' ms，入镜到锁定 '+Math.round(r.reaction_ms)+' ms。'+(r.gaps?'跳过 '+r.gaps+' 帧。':'本轮帧号连续。')));
  }else if(pre){message(s.present?'请把手移到镜头外':s.ready?'已就绪，在画外准备':'正在确认空场','先在画外摆好石头、剪刀或布，看到「出拳」再伸进画面。')}
  else if(live){message(!s.ready?'请移开手':s.choice!=null?'机器已锁定':s.entered?'稳住手势':'现在出拳！','把手伸到画面中央，保持到出现结果。')}
  else message('先在画外准备出拳','手放在镜头外。看到「出拳」再伸进画面，保持到判定完成。');
