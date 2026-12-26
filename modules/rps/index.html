@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>先手 · 双目猜拳擂台</title><link rel="icon" href="data:,">
+<style>
+:root{--bg:#090f14;--ink:#f4f5ef;--low:#99abb9;--line:#2b363f;--lime:#60f2c8;--fire:#ff713e;--mono:Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 48% 25%,#1a2630 0%,#0c141c 50%,#080d12 88%);color:var(--ink);font:15px/1.5 "Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1136px;width:94%;margin:auto;padding:clamp(12px,3vh,34px) 0 18px}
+.flex,header,.top,.label,footer,.rail{display:flex;align-items:center;justify-content:space-between}
+header{padding:0 0 17px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;font-weight:950;font-size:24px;letter-spacing:1px;font-style:italic}
+.brand svg{width:41px}small,.mono{font:12px/1.3 var(--mono);letter-spacing:1.4px;color:var(--low)}
+.brand small{display:block;font-weight:bold;font-size:10px;letter-spacing:2.4px}
+.live{display:flex;align-items:center;gap:10px;color:var(--low);font:13px var(--mono)}
+#status{color:var(--lime)}
+#status:before{content:"";width:7px;height:7px;display:inline-block;background:currentColor;box-shadow:0 0 9px currentColor;border-radius:50%;margin-right:8px}
+#status.off{color:#e7aa68}
+button{color:inherit;background:#14212b;border:1px solid #384954;cursor:pointer;padding:12px 18px;border-radius:8px;font:600 15px "Microsoft YaHei",sans-serif;white-space:nowrap;transition:background .14s,transform .14s}
+button:hover:enabled{background:#233644;transform:translateY(-1px)}button:disabled{opacity:.46;cursor:default}button:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+#sound{background:none;padding:6px 10px;font-size:12px;color:#c8d2dd}
+.top{min-height:clamp(70px,11.6vh,110px);gap:16px}
+#round{border-left:3px solid var(--fire);padding-left:10px;font:italic bold 16px var(--mono);letter-spacing:1px}
+.tally{display:flex;align-items:center;gap:18px;font-weight:bold}
+.tally b{font:italic bold 37px/1 var(--mono);letter-spacing:1px} .tally i{font:24px var(--mono);color:#607583}
+.a{color:var(--lime)}.b{color:var(--fire)}.faded{color:var(--low);font-size:13px}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:22px;position:relative}
+.card{position:relative;overflow:hidden;border-radius:12px;border:1px solid #314149;background:#101b24;border-top:2px solid var(--accent)}
+.label{position:absolute;z-index:2;left:18px;top:16px;right:18px;font:bold 13px var(--mono);letter-spacing:1.6px;color:var(--accent)}
+.label span{padding:4px 8px;border-radius:4px; background:#10191ee6;font-size:12px;letter-spacing:1px}
+.scope{height:clamp(235px,43vh,430px);position:relative;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#21343e,#0c151d);isolation:isolate}
+.scope:before{position:absolute;inset:0;content:"";background-image:linear-gradient(#9bdeea0a 1px,transparent 1px),linear-gradient(90deg,#9bdeea0a 1px,transparent 1px);background-size:27px 27px;z-index:-1}
+#cam{position:relative;height:100%;max-width:100%;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+#feed{display:block;width:100%;height:100%;object-fit:fill}
+#box{position:absolute;border:1px solid #64ffce80;color:var(--lime);box-shadow:0 0 0 999px #00151b30;pointer-events:none}
+#box:before,#box:after{content:"";position:absolute;width:17px;height:17px;border:3px solid currentColor}
+#box:before{top:-1px;left:-1px;border-right:0;border-bottom:0}#box:after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.cpu .scope{background:radial-gradient(ellipse at 50% 55%,#57332870,#181e25 75%,#111a22)}
+#bot{height:100%;width:100%;overflow:visible}
+#arm{transform-origin:200px 270px;filter:drop-shadow(0 11px 7px #0008)}
+.waiting #arm{animation:breathe 2.8s ease-in-out infinite} .strike #arm{animation:hit .23s ease-out}
+@keyframes breathe{50%{transform:translateY(-5px) rotate(1deg)}}
+@keyframes hit{0%{transform:scale(.88) translateY(12px)}60%{transform:scale(1.04)}}
+.base{background:#101922;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:62px;border-top:1px solid #ffffff12;padding:10px 19px}
+.base strong{font-size:21px} .base span{color:var(--accent);font-size:14px;letter-spacing:.4px} .vs{position:absolute;z-index:3;left:50%;top:43%;transform:translate(-50%,-50%) rotate(-7deg);font:italic 1000 26px/56px Arial,sans-serif;text-align:center;width:62px;border:2px solid #44545d;background:#111b23;box-shadow:0 0 0 6px #080f15bd;border-radius:50%}
+.prompt{padding:clamp(15px,3vh,34px) 0;gap:12px}.prompt h1{font-size:clamp(23px,2.4vw,33px);font-weight:900;line-height:1.35;margin:0 0 5px}
+p{margin:0;color:#b3c3ce;font-size:14px}
+.actions{display:flex;gap:10px;align-items:center}
+#go{background:var(--lime);color:#0c2422;border:0;font-weight:900;font-size:17px;padding:14px 25px}
+#go:hover:enabled{background:#99ffdf}kbd{display:inline-block;margin-left:16px;font:11px var(--mono);border:1px solid currentColor;padding:2px 6px;border-radius:4px;opacity:.72}
+#cue{position:absolute;inset:0;display:grid;place-items:center;z-index:4;pointer-events:none;text-shadow:0 3px 18px #020909}
+#cue span{transform:skew(-8deg);font-weight:950;font-size:clamp(46px,6vw,83px);color:var(--lime);text-shadow:0 3px #19372d,0 4px 22px #000}
+#cue span:not(:empty){background:#0e1b20e8;border:2px solid #6bdfc0;line-height:1.26;min-width:1.28em;text-align:center;padding:0 .14em;border-radius:12px}
+#timeline{border:1px solid #34424e;background:#131e26;border-radius:10px;margin-bottom:16px;padding:12px 18px}
+.rail{gap:15px;color:#ff9869} .rail button{padding:6px 12px;font-size:13px}.track{position:relative;flex:1;height:22px;display:flex;align-items:center}
+input{width:100%;accent-color:var(--lime);cursor:ew-resize;margin:0}#mark{position:absolute;height:20px;width:3px;background:var(--fire);pointer-events:none}
+footer{border-top:1px solid var(--line);gap:14px;padding-top:14px;color:var(--low);font-size:12px}#health{font-family:var(--mono);white-space:nowrap} [hidden]{display:none!important}
+@media(max-width:810px){.prompt{flex-direction:column;align-items:stretch}.actions{justify-content:flex-end}.base{padding:9px 12px}.base strong{font-size:17px}.base span{font-size:12px}.scope{height:min(33.5vw,43vh);min-height:136px}.match{gap:10px}.vs{font-size:16px;width:38px;line-height:34px}.label{top:8px;left:8px;right:8px;font-size:11px}.label span{font-size:10px}.brand{font-size:19px}.live{gap:7px;font-size:11px}.tally{gap:10px}.tally b{font-size:29px}.rail{gap:8px}footer{flex-wrap:wrap}}
+@media(max-width:570px){.brand small,.label b,kbd,.tally span{display:none}.brand svg{width:27px}.brand{gap:5px;font-size:17px}#round,.faded{font-size:11px}.top{gap:5px}.base{flex-direction:column;min-height:68px}.base span{letter-spacing:0;font-size:11px}.actions>*{flex:1}#go{padding:12px}.rail{flex-wrap:wrap}.track{flex-basis:100%;order:-1}#health{font-size:11px}#status:before{margin-right:5px}.scope{min-height:0;height:33vw}.label{top:4px;left:4px}.label span{padding:2px}.vs{width:32px;line-height:28px;font-size:13px}.live{gap:5px}#sound{padding:5px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head>
+<body><main>
+<header><div class="brand"><svg viewBox="0 0 47 36" aria-hidden="true"><path fill="#ff713e" d="M11 2H25L14 18l11 16H11L0 18z"/><path fill="#60f2c8" d="M21 2h14l11 16-11 16H21l11-16z"/></svg><div>先手猜拳<small>REFLEX DUEL</small></div></div>
+<div class="live"><span id="status" class="off">正在连接</span><span id="hz">— Hz</span><button id="sound" aria-pressed="false">音效关</button></div></header>
+<div class="top"><div id="round">ROUND 01</div><div class="tally"><span>玩家</span><b class="a" id="left">00</b><i>:</i><b class="b" id="right">00</b><span>机器</span></div><div class="faded" id="draw">平局 0　无效 0</div></div>
+<div class="match">
+<article class="card" style="--accent:var(--lime)"><div class="label"><span id="tag">玩家 / LIVE</span><b>01</b></div>
+<div class="scope"><div id="cam"><img id="feed" alt="相机连接中"><div id="box" hidden></div></div></div>
+<div class="base"><strong id="human">等待入镜</strong><span id="humanTip">单手握拳</span></div></article>
+<div class="vs">VS</div><div id="cue"><span></span></div>
+<article class="card cpu" style="--accent:var(--fire)"><div class="label"><span>机器 / ARM</span><b>02</b></div>
+<div class="scope"><svg id="bot" viewBox="0 0 400 340" role="img" aria-label="虚拟机械手"></svg></div>
+<div class="base"><strong id="robot">待机</strong><span id="robotTip">尚未锁定</span></div></article>
+</div>
+<section class="prompt flex">
+<div aria-live="polite"><h1 id="prompt">等待相机连接</h1><p id="hint">接通后可开始对战。</p></div>
+<div class="actions"><button id="replay" disabled>慢放复盘</button><button id="go" disabled><span id="goText">开始对战</span><kbd>SPACE</kbd></button></div>
+</section>
+<section id="timeline" hidden><div class="rail"><button id="pause">暂停</button><div class="track"><input aria-label="逐帧复盘" id="seek" type="range" min="0" step="1"><i id="mark"></i></div><span id="clock" class="mono"></span><span id="lock"></span></div></section>
+<footer><span>双目识别 · 先锁定机器出拳，再用末段手势判胜负。锁定后不换拳。</span><span id="health">等待板端数据</span></footer>
+</main><script>
+const $=id=>document.getElementById(id),txt=(id,v)=>{if($(id).textContent!==v)$(id).textContent=v};
+const names=['石头','剪刀','布'],pad=v=>String(v).padStart(2,'0');
+// Original jointed gripper, palm facing the viewer.
+const gradients=[['armor','#6b7984','#dae6e8','#fffefa','#8796a0'],['orange','#904023','#ff7941','#ffab6c','#df5424'],['metal','#121921','#44525d','#657581','#202e37'],['pad','#0e161e','#25343e','#263741','#0a1118']].map(([id,...cs])=>'<linearGradient id="'+id+'" x2="1" y2=".16">'+cs.map((c,i)=>'<stop offset="'+[0,.22,.66,1][i]+'" stop-color="'+c+'"/>').join('')+'</linearGradient>').join('');
+function plate(d,g='armor',sw=2.6){return '<path stroke="#0b141d" stroke-linejoin="round" stroke-width="'+sw+'" fill="url(#'+g+')" d="'+d+'"/>'}
+const bolt=(x,y,r=5)=>'<g transform="translate('+x+' '+y+')"><circle r="'+r+'" fill="#52636e" stroke="#09141c" stroke-width="2"/><path d="M-2 2L2 -2" stroke="#d4e0e3" stroke-width="1.5"/></g>';
+function digit(i,extended,spread){
+ const x=[145,183,221,259][i],y=[155,145,148,165][i],s=[.97,1.06,.94,.77][i],a=extended?spread:0;
+ const joint='<rect x="-14" y="-113" width="28" height="130" rx="13" fill="url(#metal)" stroke="#0a1015" stroke-width="4"/>';
+ const straight=joint+plate('M-17 -9V-46L-12 -52H12L17 -46V-9L11 0H-11Z')+plate('M-16 -65V-83L-10 -89H10L16 -83V-65L11 -59H-11Z')+plate('M-15 -101V-113Q-14 -127 0 -128Q14 -127 15 -113V-101L10 -96H-10Z','orange')+'<path fill="none" stroke="#4d616b" stroke-width="3" d="M-10 -38H10M-10 -32H10M-10 -26H10"/>'+bolt(0,-13,4)+bolt(0,-75,4);
+ const folded=plate('M-19 6V-9L-11 -19H11L19 -10V9L13 21H-12Z')+plate('M-17 23L-12 12H11L17 22V44L12 49H-11L-17 42Z','metal')+plate('M-17 38V23L-11 17H10L17 23V40L12 52H-11Z')+plate('M-14 54L-10 48H11L15 53L12 65L8 70H-9L-14 64Z','orange')+'<path d="M-12 -4H12M-12 2H12" stroke="#46565d" stroke-width="3"/>'+bolt(0,32);
+ return '<g transform="translate('+x+' '+y+') rotate('+a+') scale(1 '+s+')">'+(extended?straight:folded)+'</g>';
+}
+let priorPose=-2;
+function hand(pose){
+ if(priorPose===pose)return;
+ priorPose=pose;
+ const idle=pose==null,fist=pose===0||idle;
+ const dial='<g fill="none" stroke="#ff9c69" opacity=".29"><circle cx="200" cy="170" r="133" stroke-dasharray="2 8.44" stroke-width="5"/><circle cx="200" cy="170" r="144" stroke-dasharray="112 114" stroke-width="1.3"/><path d="M30 170h28m284 0h28M200 15v14M200 311v14"/></g>';
+ let arm=plate('M153 257H250L263 358H136Z','metal')+plate('M134 289H263V316L254 325H146L134 315Z','orange')+plate('M156 291H243L235 319H163Z','pad')+'<path d="M174 305H225" stroke="'+(idle?'#8b9fa8':'#66ffe0')+'" stroke-width="5"/>'+bolt(145,306)+bolt(252,306);
+ arm+=plate('M121 182L132 150L178 132L264 147L283 180L270 240L242 278H154L129 242Z','metal',5)+plate('M134 178L168 154L255 162L273 183L260 233L232 269H162L141 232Z')+plate('M166 184L235 177L256 195L244 231L226 255H178L158 231L150 205Z','pad')+plate('M177 212L199 199L223 212V234L200 248L177 234Z','orange')+plate('M190 216L200 210L211 216V229L200 235L190 229Z','metal')+bolt(163,248)+bolt(245,247);
+ const open=pose===2;
+ for(let i=3;i>=0;i--)arm+=digit(i,open||(pose===1&&i<2),open?[-17,-5,6,19][i]:[-13,15,0,0][i]);
+ arm+=open?plate('M150 246L121 239L97 207L119 186L151 205L166 227Z')+plate('M96 213L69 192L91 163L121 189L113 206Z','metal')+plate('M80 205L56 187Q40 171 53 158Q63 149 75 157L98 178Z','orange')+bolt(102,192)+bolt(134,224):plate('M150 260L120 232L115 204L139 196L161 211L184 226L173 251Z')+plate('M141 201L178 188L186 218L154 233L139 224Z','metal')+plate('M170 191L199 181Q218 181 219 195Q219 206 210 212L184 222Z','orange')+bolt(137,222)+bolt(196,200);
+ $('bot').innerHTML='<defs>'+gradients+'</defs>'+dial+'<g id="arm"><g transform="'+(fist?'translate(-48 -108) scale(1.24)':'')+'">'+arm+'</g></g>';
+ $('bot').setAttribute('class',idle?'waiting':'strike');
+ $('bot').setAttribute('aria-label',idle?'机械手待机':'机器出'+names[pose]);
+}
+hand(null);
+let latest=null,online=false,busy=false,last=0,audio=null,beepOn=false,lastTick='',frames=null,raf=0,playing=false;
+const url=jpg=>'data:image/jpeg;base64,'+jpg;
+function sound(hz,duration=.09){
+ if(!beepOn||!audio)return;
+ const osc=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime;
+ osc.frequency.value=hz;v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.12,t+.008);
+ v.gain.exponentialRampToValueAtTime(.0001,t+duration);osc.connect(v);v.connect(audio.destination);
+ osc.start(t);osc.stop(t+duration);
+}
+$('sound').onclick=()=>{
+ if(!audio)audio=new AudioContext();audio.resume();beepOn=!beepOn;
+ $('sound').setAttribute('aria-pressed',String(beepOn));txt('sound',beepOn?'音效开':'音效关');sound(620)
+};
+function message(title,hint){txt('prompt',title);txt('hint',hint)}
+function show(s){
+ const r=s.result,pre=s.phase==='count',live=pre||s.phase==='throw'||s.phase==='reveal',has=s.player>=0;
+ txt('round','ROUND '+pad(Math.max(1,s.round)));
+ txt('left',pad(s.scores.human));txt('right',pad(s.scores.machine));txt('draw','平局 '+s.scores.draw+'　无效 '+s.scores.void);
+ txt('status',s.source==='replay'?'录像调试':s.source+' 在线');$('status').className='';
+ txt('health','识别 '+s.ms.toFixed(1)+' ms　累计跳帧 '+s.gaps);
+ txt('hz',s.hz.toFixed(1)+' Hz');
+ if(frames)return;
+ if(s.jpeg){
+    $('feed').src=url(s.jpeg);$('box').hidden=!s.box;
+    if(s.box){const [x,y,w,h]=s.box;Object.assign($('box').style,{left:x/1.6+'%',top:y/1.2+'%',width:w/1.6+'%',height:h/1.2+'%'})}
+ }
+ txt('tag',s.source==='replay'?'录像 / TEST':'玩家 / LIVE');
+ txt('human',r?('本局 · '+(names[r.human]||'未判定')):(names[s.player]||'等待入镜'));
+ txt('humanTip',r?('实时 · '+(names[s.player]||'等待入镜')):has?(s.player===0?'已握拳':'已识别'):'请握拳入镜');
+ hand(s.choice);txt('robot',names[s.choice]||(r?'未出拳':live?'观察中':'待机'));
+ txt('robotTip',s.choice==null?'尚未锁定':r?'锁定 +'+Math.round(r.lock_ms)+' ms':'已锁定');
+ const cue=pre?String(Math.ceil(-s.t/1000)):(s.phase==='throw'&&s.t<680?'出拳':'');
+ if(document.querySelector('#cue span').textContent!==cue)document.querySelector('#cue span').textContent=cue;
+ const step=s.round+'-'+(pre?cue:s.phase);
+ if(step!==lastTick){
+    if(lastTick&&pre)sound(460);
+    if(s.phase==='throw')sound(920,.2);
+    if(r&&lastTick)sound(r.winner==='void'?196:680,.18);
+    lastTick=step;
+ }
+ if(r){
+    const res={human:'你赢了',machine:'机器获胜',draw:'平局',void:'本轮无效'}[r.winner];
+    const why={ready:'倒计时结束前没看到稳定的拳头。请把手放在镜头中央。',late:'机器没能及时锁定。请在提示出现后迅速出拳。',unclear:'末段手势不够清晰，请保持到结果出现。'}[r.reason];
+    message(res,why||('你出'+names[r.human]+'，机器出'+names[r.machine]+'。提示后 '+Math.round(r.lock_ms)+' ms 锁定，'+(r.gaps?'跳过 '+r.gaps+' 帧。':'本轮帧号连续。')));
+ }else if(pre){message(s.player===0?'握稳，等待出拳':'请先握拳',s.ready?'就绪。看到「出拳」后立即变换手势。':'拳头正对镜头，手腕保持不动。')}
+ else if(live){message(s.choice==null?'现在出拳！':'机器已锁定','保持你的手势，直到本轮判定完成。')}
+ else message('能赢过机器吗？','单手握拳，倒计时结束后出石头、剪刀或布。保持到结果出现。');
+ $('go').disabled=busy||live;txt('goText',live?'对战中':r?'再来一局':'开始对战');
+ $('replay').disabled=!r||live;
+}
+function offline(){
+ online=false;$('status').className='off';txt('status','连接中断');$('go').disabled=true;
+ if(!frames){message('等待重新连接','请检查板卡服务和网线。连接恢复后会自动刷新。');document.querySelector('#cue span').textContent='';$('replay').disabled=true}
+}
+const source=new EventSource('/live');
+source.onmessage=e=>{
+ const next=JSON.parse(e.data);last=performance.now();online=true;
+ if(frames&&(next.round!==latest.round||!next.result))exitReplay();
+ latest=next;show(latest)
+};
+source.onerror=offline;
+setInterval(()=>{if(online&&performance.now()-last>1800)offline()},750);
+async function start(){
+ if(!online||busy||$('go').disabled)return;
+ exitReplay();busy=true;$('go').disabled=true;
+ try{let res=await fetch('/go',{method:'POST'});if(!res.ok&&res.status!==409)throw Error()}
+ catch(e){offline()}finally{busy=false}
+}
+$('go').onclick=start;
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&e.target.tagName!=='INPUT'&&(e.target.tagName!=='BUTTON'||e.target.id==='go')){e.preventDefault();start()}});
+function halt(){cancelAnimationFrame(raf);playing=false;txt('pause','播放')}
+function exitReplay(){
+ halt();frames=null;$('timeline').hidden=true;txt('replay','慢放复盘');
+ if(online&&latest)show(latest);else offline()
+}
+function scrub(i){
+ const q=frames[i],r=latest.result,locked=r.lock_seq!=null&&q.ms>=r.lock_ms;
+ $('seek').value=i;$('feed').src=url(q.jpeg);$('box').hidden=true;
+ txt('clock',(q.ms>=0?'+':'')+Math.round(q.ms)+' ms');
+ txt('tag','复盘 / ¼×');txt('human',names[q.label]||'未识别');txt('humanTip','帧 '+q.seq);
+ hand(locked?r.machine:null);txt('robot',locked?names[r.machine]:'观察中');
+ txt('robotTip',locked?(q.locked?'锁定帧':'已锁定'):'尚未锁定');
+}
+function play(){
+ const from=+$('seek').value>=frames.length-1?0:+$('seek').value;
+ const t0=performance.now();let i=from;playing=true;txt('pause','暂停');scrub(i);
+ function tick(now){
+   const t=frames[from].ms+(now-t0)/4;
+   while(i+1<frames.length&&frames[i+1].ms<=t)i++;
+   if(+$('seek').value!==i)scrub(i);
+   if(i===frames.length-1)halt();else raf=requestAnimationFrame(tick)
+ }
+ raf=requestAnimationFrame(tick)
+}
+$('pause').onclick=()=>playing?halt():play();
+$('seek').oninput=()=>{halt();scrub(+$('seek').value)};
+$('replay').onclick=async()=>{
+ if(frames)return exitReplay();
+ const round=latest.round;
+ try{
+   const arr=await(await fetch('/replay')).json();
+   if(!arr.length||!latest.result||round!==latest.round||frames)return;
+   frames=arr;$('timeline').hidden=false;$('seek').max=frames.length-1;$('seek').value=0;
+   txt('replay','回到直播');message('四分之一速复盘','拖动进度条逐帧查看。0 ms 是出拳提示，橙线标记机器锁定。');
+   const idx=frames.findIndex(f=>f.locked);$('mark').hidden=idx<0;
+   $('mark').style.left=100*idx/(frames.length-1)+'%';
+   txt('lock',idx<0?'未锁定':'锁定 +'+Math.round(frames[idx].ms)+' ms');
+   play();
+ }catch(e){message('复盘不可用','请确认板端连接后重试。')}
+};
+</script></body></html>

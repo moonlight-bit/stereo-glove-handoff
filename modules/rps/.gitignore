@@ -1,0 +1,11 @@
+__pycache__/
+*.npz
+*.bhn
+*.raw
+*.so
+*.dll
+*.jpg
+*.log
+*.jsonl
+*.zip
+stop
