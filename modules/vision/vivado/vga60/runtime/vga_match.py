@@ -90,13 +90,13 @@ def _visible(rows, glare=False):
                 and x <= row['u'] < x+w and y <= row['v'] < y+h
                 and 28 <= row['area_px'] <= min(2000, w*h)):
             if glare:
-                # Under AEC a green or blue disc can have a nearly white
+                # Under AEC a red, green or blue disc can have a nearly white
                 # centre. Use the measured rim only if it is close to round,
                 # centred and complete in this eye. Preserve PL area for
                 # cross-eye checks and never alter the input trace.
                 fill = row['area_px'] / (w*h)
                 cx, cy = x + .5*(w-1), y + .5*(h-1)
-                if (row['color'] in ('green', 'blue') and .18 <= fill < .57
+                if (row['color'] in ('red', 'green', 'blue') and .18 <= fill < .57
                         and min(w, h) >= 10 and min(w, h) > .70*max(w, h)
                         and abs(row['u']-cx) < .20*w and abs(row['v']-cy) < .20*h):
                     yield dict(row, u=cx, v=cy)
