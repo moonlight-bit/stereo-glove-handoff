@@ -39,6 +39,7 @@ class SensorSample:
     finger_valid: tuple[bool, bool] = (True, True)  # (index_valid, middle_valid) for vga60.joints.v1
     packet_seq: int = -1
     finger_bases_m: tuple[np.ndarray | None, np.ndarray | None] = (None, None)
+    finger_chains_m: tuple[np.ndarray | None, np.ndarray | None] = (None, None)
 
 
 def rpy_to_quaternion_wxyz(roll_rad: float, pitch_rad: float, yaw_rad: float) -> np.ndarray:
@@ -157,14 +158,20 @@ def decode_vga_joints_packet(payload: bytes | str) -> tuple[int, SensorSample]:
     pts: list[list[float]] = []
     idx_base: np.ndarray | None = None
     mid_base: np.ndarray | None = None
+    idx_chain: np.ndarray | None = None
+    mid_chain: np.ndarray | None = None
     idx_arr = xyz_mm.get("index")
     if isinstance(idx_arr, list) and idx_arr:
         pts.append(idx_arr[0])
         idx_base = np.asarray(idx_arr[0], dtype=float) / 1000.0
+        if len(idx_arr) >= 2:
+            idx_chain = np.asarray(idx_arr, dtype=float) / 1000.0
     mid_arr = xyz_mm.get("middle")
     if isinstance(mid_arr, list) and mid_arr:
         pts.append(mid_arr[0])
         mid_base = np.asarray(mid_arr[0], dtype=float) / 1000.0
+        if len(mid_arr) >= 2:
+            mid_chain = np.asarray(mid_arr, dtype=float) / 1000.0
     if pts:
         wrist_xyz = np.mean(np.asarray(pts, dtype=float), axis=0) / 1000.0
         cam_valid = True
@@ -185,6 +192,7 @@ def decode_vga_joints_packet(payload: bytes | str) -> tuple[int, SensorSample]:
         finger_valid=(index_valid, middle_valid),
         packet_seq=seq,
         finger_bases_m=(idx_base, mid_base),
+        finger_chains_m=(idx_chain, mid_chain),
     )
     return seq, sample
 

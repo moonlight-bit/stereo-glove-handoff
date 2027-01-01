@@ -350,8 +350,9 @@ class ThunderFighterEngine:
         p.y += (desired_y - p.y) * follow
         p.bank_deg += (max(-35.0, min(35.0, ctrl.roll_deg)) - p.bank_deg) * min(1.0, dt * 14.0)
 
-        # 2. Shield (Open Palm) & Ultimate (Fist)
-        if ctrl.shield_active and p.shield_energy > 4.0:
+        # 2. Shield (Open Palm) & Ultimate (Fist) — Schmitt-trigger recharge hysteresis prevents 30Hz flicker at empty!
+        can_shield = (p.shield_energy > 0.5) if p.shield_active else (p.shield_energy >= 28.0)
+        if ctrl.shield_active and can_shield:
             p.shield_active = True
             p.shield_energy = max(0.0, p.shield_energy - 24.0 * dt)
         else:

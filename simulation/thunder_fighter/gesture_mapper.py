@@ -219,6 +219,20 @@ class GestureMapper:
         self._finger_dt = [0.0, 0.0, 0.0, 0.0, 0.0]
         self._vga_both_missing_s: float = 0.0
         self._knuckle_offset_m = np.array((0.020, 0.0, 0.0), dtype=float)
+        self._vga_ref_fwd: np.ndarray | None = None
+        self._vga_ref_across: np.ndarray | None = None
+        self._vga_ref_fwd_n: int = 0
+        self._vga_ref_across_n: int = 0
+        self._vga_rpy_windows = [deque(maxlen=5) for _ in range(3)]
+        self._vga_rpy_filters = [
+            _OneEuroFilter(min_cutoff=0.35, beta=0.35, deadband=2.2, snap_ends=False),
+            _OneEuroFilter(min_cutoff=0.35, beta=0.35, deadband=2.2, snap_ends=False),
+            _OneEuroFilter(min_cutoff=0.35, beta=0.35, deadband=2.2, snap_ends=False),
+        ]
+        self._vga_target_rpy = np.zeros(3, dtype=float)
+        self._last_rpy_seq: int | None = None
+        self._rpy_dt: float = 0.0
+        self._vga_shield_on: bool = False
         self._rel_xyz_mm = np.array((0.0, 0.0, 465.0), dtype=float)
         self._abs_z_mm = 465.0
 
@@ -234,6 +248,15 @@ class GestureMapper:
     def reset_origin(self) -> None:
         self.origin_xyz = None
         self.reference_quat = None
+        self._vga_ref_fwd = None
+        self._vga_ref_across = None
+        self._vga_ref_fwd_n = 0
+        self._vga_ref_across_n = 0
+        self._vga_target_rpy[:] = 0.0
+        for w in self._vga_rpy_windows:
+            w.clear()
+        for f in self._vga_rpy_filters:
+            f.reset()
         self._last_velocity_xy[:] = 0.0
 
     def reset_all(self) -> None:
@@ -258,6 +281,18 @@ class GestureMapper:
         self._finger_dt = [0.0, 0.0, 0.0, 0.0, 0.0]
         self._vga_both_missing_s = 0.0
         self._knuckle_offset_m = np.array((0.020, 0.0, 0.0), dtype=float)
+        self._vga_ref_fwd = None
+        self._vga_ref_across = None
+        self._vga_ref_fwd_n = 0
+        self._vga_ref_across_n = 0
+        self._vga_target_rpy[:] = 0.0
+        for w in self._vga_rpy_windows:
+            w.clear()
+        for f in self._vga_rpy_filters:
+            f.reset()
+        self._last_rpy_seq = None
+        self._rpy_dt = 0.0
+        self._vga_shield_on = False
         self._rel_xyz_mm = np.array((0.0, 0.0, 0.0), dtype=float)
         self._abs_z_mm = 0.0
         self._multi_finger_detected = False
@@ -313,7 +348,7 @@ class GestureMapper:
             bend_alpha = min(1.0, dt * 22.0)
             self._filtered_bends += bend_alpha * (target_bends - self._filtered_bends)
 
-        # 2. Wrist orientation (Roll / Pitch / Yaw)
+        # 2. Wrist orientation (Roll / Pitch / Yaw) — IMU quaternion OR 3D stereo marker geometry in vga60 mode
         if sample.imu_valid:
             q = np.asarray(sample.wrist_quaternion_wxyz, dtype=float)
             q_norm = float(np.linalg.norm(q))
@@ -328,6 +363,92 @@ class GestureMapper:
                     roll, pitch, yaw = _quat_to_rpy_deg(rel_q)
                 imu_alpha = min(1.0, dt * 16.0)
                 self._filtered_rpy += imu_alpha * (np.array((roll, pitch, yaw), dtype=float) - self._filtered_rpy)
+        elif sample.source_kind == "vga60_joints":
+            self._rpy_dt += dt
+            ic, mc = sample.finger_chains_m
+            # Pure 2D (X, Y) image-plane wrist tilt (excludes noisy stereo depth Z completely!)
+            if (
+                ic is not None
+                and mc is not None
+                and len(ic) >= 3
+                and len(mc) >= 3
+                and (sample.packet_seq < 0 or sample.packet_seq != self._last_rpy_seq)
+            ):
+                self._last_rpy_seq = sample.packet_seq
+                r_dt = float(np.clip(self._rpy_dt, 1e-3, 0.35))
+                self._rpy_dt = 0.0
+
+                sgn_x = -1.0 if self.mirror_x else 1.0
+                # 1) Full-finger 2D (X, Y) vector (root P0 -> tip P2) when fingers are not deeply curled
+                vf_xy = 0.5 * ((ic[2, :2] - ic[0, :2]) + (mc[2, :2] - mc[0, :2]))
+                vf_xy_scr = np.array((vf_xy[0] * sgn_x, vf_xy[1]), dtype=float)
+                len_f2d = float(np.linalg.norm(vf_xy_scr))
+
+                # 2) Inter-knuckle 2D (X, Y) vector (M0 -> I0)
+                vr_xy = ic[0, :2] - mc[0, :2]
+                vr_xy_scr = np.array((vr_xy[0] * sgn_x, vr_xy[1]), dtype=float)
+                if vr_xy_scr[0] < 0.0:
+                    vr_xy_scr = -vr_xy_scr
+                len_r2d = float(np.linalg.norm(vr_xy_scr))
+
+                deg_f: float | None = None
+                deg_r: float | None = None
+                if len_f2d >= 0.028 and float(self._filtered_bends[1]) < 0.45 and float(self._filtered_bends[2]) < 0.45:
+                    ef2 = vf_xy_scr / len_f2d
+                    if self._vga_ref_fwd is None:
+                        self._vga_ref_fwd = ef2.copy()
+                        self._vga_ref_fwd_n = 1
+                    elif self._vga_ref_fwd_n < 6:
+                        n = self._vga_ref_fwd_n
+                        avg = (self._vga_ref_fwd * n + ef2) / (n + 1)
+                        self._vga_ref_fwd = avg / max(float(np.linalg.norm(avg)), 1e-6)
+                        self._vga_ref_fwd_n = n + 1
+                    cross_f = float(self._vga_ref_fwd[0] * ef2[1] - self._vga_ref_fwd[1] * ef2[0])
+                    dot_f = float(np.clip(np.dot(self._vga_ref_fwd, ef2), -1.0, 1.0))
+                    deg_f = math.degrees(math.atan2(cross_f, dot_f))
+
+                if len_r2d >= 0.018:
+                    er2 = vr_xy_scr / len_r2d
+                    if self._vga_ref_across is None:
+                        self._vga_ref_across = er2.copy()
+                        self._vga_ref_across_n = 1
+                    elif self._vga_ref_across_n < 6:
+                        n = self._vga_ref_across_n
+                        avg = (self._vga_ref_across * n + er2) / (n + 1)
+                        self._vga_ref_across = avg / max(float(np.linalg.norm(avg)), 1e-6)
+                        self._vga_ref_across_n = n + 1
+                    cross_r = float(self._vga_ref_across[0] * er2[1] - self._vga_ref_across[1] * er2[0])
+                    dot_r = float(np.clip(np.dot(self._vga_ref_across, er2), -1.0, 1.0))
+                    deg_r = math.degrees(math.atan2(cross_r, dot_r))
+
+                best_deg: float | None = None
+                if deg_f is not None and deg_r is not None:
+                    best_deg = 0.70 * deg_f + 0.30 * deg_r
+                elif deg_f is not None:
+                    best_deg = deg_f
+                elif deg_r is not None:
+                    best_deg = deg_r * 0.85
+
+                if best_deg is not None:
+                    # Compensate human right-wrist radial (left) vs ulnar (right) range asymmetry
+                    if best_deg >= 0.0:
+                        knee, gain = 8.5, 0.72
+                    else:
+                        knee, gain = 6.0, 1.15
+                    dz_deg = 0.0 if abs(best_deg) <= knee else math.copysign((abs(best_deg) - knee) * gain, best_deg)
+                    roll_clamped = float(np.clip(dz_deg, -30.0, 30.0))
+                    self._vga_rpy_windows[0].append(roll_clamped)
+                    med_r = float(np.median(self._vga_rpy_windows[0]))
+                    self._vga_target_rpy[0] = self._vga_rpy_filters[0].filter(med_r, r_dt)
+                    self._vga_target_rpy[1] = 0.0
+                    self._vga_target_rpy[2] = 0.0
+
+            rpy_glide = 1.0 - math.exp(-dt / 0.12)
+            step_rpy = rpy_glide * (self._vga_target_rpy - self._filtered_rpy)
+            max_step = 75.0 * dt
+            self._filtered_rpy += np.clip(step_rpy, -max_step, max_step)
+            if abs(self._vga_target_rpy[0]) < 0.5 and abs(self._filtered_rpy[0]) < 0.6:
+                self._filtered_rpy[0] = 0.0
 
         roll_deg, pitch_deg, yaw_deg = (
             float(self._filtered_rpy[0]),
@@ -431,12 +552,19 @@ class GestureMapper:
                 if dual_mean < 0.45:
                     self._fist_latched = False
 
-            is_open_dual = b[1] <= 0.14 and b[2] <= 0.14 and sample.finger_valid == (True, True)
-            if is_open_dual:
-                self._open_palm_timer = min(0.5, self._open_palm_timer + dt)
+            tracked_dual = (self._vga_bend_init[1] and self._vga_bend_init[2]) and (self._occlusion_timer < 0.35)
+            if self._vga_shield_on:
+                if b[1] >= 0.22 or b[2] >= 0.24 or self._occlusion_timer >= 0.45:
+                    self._vga_shield_on = False
+                    self._open_palm_timer = 0.0
             else:
-                self._open_palm_timer = max(0.0, self._open_palm_timer - dt * 2.5)
-            shield_active = self._open_palm_timer >= 0.14
+                if tracked_dual and b[1] <= 0.14 and b[2] <= 0.14:
+                    self._open_palm_timer += dt
+                    if self._open_palm_timer >= 0.18:
+                        self._vga_shield_on = True
+                else:
+                    self._open_palm_timer = max(0.0, self._open_palm_timer - dt * 1.5)
+            shield_active = self._vga_shield_on
 
             if self._index_firing:
                 if b[1] < 0.22:
@@ -445,9 +573,9 @@ class GestureMapper:
                 self._index_firing = True
 
             if self._middle_firing:
-                if b[2] < 0.12:
+                if b[2] < 0.19:
                     self._middle_firing = False
-            elif b[2] >= 0.20:
+            elif b[2] >= 0.29:
                 self._middle_firing = True
 
             fire_primary = self._index_firing and (not shield_active)
