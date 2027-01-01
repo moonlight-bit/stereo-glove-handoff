@@ -1,0 +1,14 @@
+{
+  "status": "CAMERA_SNAPSHOT_ON_HDMI_REQUIRES_VISUAL_CONFIRMATION",
+  "frame_id": 2423,
+  "statistics": {
+    "unique_colors": 2423,
+    "min": 0,
+    "max": 65535,
+    "sha256": "285e8a3ea1bb039d5d48bca8058119a5b18901e89a92ececa32d35c27950d32e"
+  },
+  "display_status": "0x11000",
+  "underflows": 0,
+  "locked": true,
+  "format_errors": 0
+}

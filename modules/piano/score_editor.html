@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PianoMotion · 指法编排</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111618;color:#efece5;font:15px/1.55 "Microsoft YaHei",sans-serif}
+main{width:min(980px,94vw);margin:4vh auto}header,section,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-bottom:20px;border-bottom:1px solid #374042}header b{font:22px Georgia;letter-spacing:4px;color:#ebc57c;margin-right:auto}
+button,label.file,input{font:inherit;color:inherit;border:1px solid #424b4d;background:#202729;border-radius:8px;padding:9px 15px}
+button,.file{cursor:pointer}button:hover,.file:hover{border-color:#ecc785}button:disabled{opacity:.38;cursor:default}
+input{width:115px;background:#151c1e}#title{font-size:24px;width:min(360px,80vw);border:none;border-radius:0;border-bottom:1px solid #414849;padding:4px 0;background:none;margin-right:auto}
+.gold,button.selected{background:#eac584;color:#1a2224;border-color:#eac584;font-weight:bold}section{margin:25px 0}
+small,p{color:#a8b4b7}small{font-size:13px}#finger{display:flex;flex-wrap:wrap;gap:8px}
+#keyboard{position:relative;display:flex;border-top:6px solid #81312d;background:#070b0c;height:clamp(170px,29vh,290px);margin-top:15px}
+#keyboard button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:7px;flex:1;padding:0 0 14px;color:#414343;font:18px Georgia;border-radius:0 0 6px 6px;background:linear-gradient(#b9b9b6,#fffdf4 70%,#f0eae1);box-shadow:inset 0 -6px 0 #bbb6aa;border:1px solid #292b2b}
+#keyboard .black{position:absolute;top:0;height:60%;width:8%;background:linear-gradient(90deg,#333,#101213 9%,#202325 88%,#0b0b0b);box-shadow:0 6px 6px #0006,inset 0 -6px 0 #060809;color:#eee;font-size:14px}
+#keyboard button.on{background:linear-gradient(#ba7e2c,#ffdd8c);color:#402c12;box-shadow:inset 0 -6px 0 #ab7726}
+#keyboard strong{font:700 20px/36px sans-serif;border-radius:100%;color:#fff;background:#283235;width:36px}
+nav{margin:20px 0}#msg{color:#8cdace;margin-right:auto}#msg.error{color:#ff9872}
+#timeline{display:flex;gap:9px;overflow-x:auto;padding:5px 0 16px;scrollbar-color:#536365 #23282a}
+#timeline button{min-width:96px;text-align:left;white-space:nowrap;flex:none}
+#timeline small{display:block;color:inherit;opacity:.78;font-size:12px}#timeline b{display:block;font:19px/1.9 Georgia}
+footer{border-top:1px solid #374042;padding-top:12px}input:focus-visible,button:focus-visible{outline:2px solid #8cdace}
+@media(max-width:640px){header b{width:100%}button,label.file,input{padding:7px;font-size:13px}#keyboard .black{font-size:11px}#keyboard strong{width:23px;line-height:23px;font-size:15px}}
+</style>
+<main>
+<header><b>PIANOMOTION</b><label class="file">导入 CSV / JSON<input type="file" hidden id="file" accept=".json,.csv"></label>
+<button id="new">新曲</button><button id="export" class="gold">导出教学谱 ↓</button></header>
+<section><input id="title" aria-label="曲名" value="和弦练习"><label>开始 <input type="number" min="0" id="start"> ms</label>
+<label>时长 <input type="number" min="1" id="length"> ms</label></section>
+<div class="line"><span>右手指法</span><div id="finger"></div></div>
+<div id="keyboard"></div>
+<nav><span id="msg" role="status"></span><button id="remove">删除这一步</button><button id="append" class="gold">＋ 追加一步</button></nav>
+<div id="timeline"></div>
+<footer><small>先选手指，再点琴键。同一步内选择不同手指即可组成和弦，再点已选键可取消。开始时间以曲首为零点。选中琴键后可单独调整它的时长。</small>
+<p>演示支持右手 1–5 指。实时练习只识别食指 2 和中指 3，每一步之间需要抬指。文件只在本地处理。</p></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),white='CDEFGAB'.split('').map(c=>c+'4');
+const black=['C#4','D#4','F#4','G#4','A#4'],names=white.concat(black);
+const x=[12,36,60,84,108,132,156,23,49,95,120,145];
+let groups=[{t:0,notes:[{note:'C4',finger:2,duration_ms:500},{note:'E4',finger:3,duration_ms:500}]}];
+let index=0,finger=2;
+const current=()=>groups[index],active=()=>current().notes.find(n=>n.finger===finger);
+function button(parent,label,fn){
+ const b=document.createElement('button');b.textContent=label;b.onclick=fn;$(parent).append(b);return b;
+}
+function notice(text,error=false){$('msg').textContent=text;$('msg').className=error?'error':''}
+function validate(list){
+ let end=0,live=true,last=-1;const busy=new Map();
+ for(const g of list){
+  if(!Number.isInteger(g.t)||g.t<0||g.t<=last)throw Error('请按起始时间递增排列各步');
+  if(!g.notes.length)throw Error('每一步至少需要一个音');
+  if(g.t<end)live=false;
+  let before;
+  for(const n of [...g.notes].sort((a,b)=>a.finger-b.finger)){
+   if(!names.includes(n.note)||!Number.isInteger(n.finger)||n.finger<1||n.finger>5)throw Error('音域限 C4–B4，指号限 1–5');
+   if(!Number.isInteger(n.duration_ms)||n.duration_ms<1||g.t+n.duration_ms>3600000)throw Error('检查时长和起始时间');
+   if(before){
+    const gap=(x[names.indexOf(n.note)]-x[names.indexOf(before.note)])/24;
+    if(gap<=0||gap>n.finger-before.finger+1.05)throw Error('检查右手和弦的指序及跨度');
+   }
+   before=n;
+   for(const key of [n.note,n.finger]){
+    if(busy.get(key)>g.t)throw Error('同指或同键的时长发生重叠');
+    busy.set(key,g.t+n.duration_ms);
+   }
+   end=Math.max(end,g.t+n.duration_ms);
+   if(![2,3].includes(n.finger))live=false;
+  }
+  last=g.t;
+ }
+ return live;
+}
+function render(){
+ const g=current();
+ $('start').value=g.t;$('length').value=active()?.duration_ms??g.notes[0]?.duration_ms??500;
+ $('finger').replaceChildren();$('keyboard').replaceChildren();$('timeline').replaceChildren();
+ ['拇指','食指','中指','无名指','小指'].forEach((s,i)=>{
+  const b=button('finger',(i+1)+'  '+s,()=>{finger=i+1;render()});
+  if(finger===i+1)b.className='selected';
+ });
+ names.forEach((pitch,i)=>{
+  const n=g.notes.find(k=>k.note===pitch);
+  const b=button('keyboard',pitch,()=>{
+   const duration_ms=Number($('length').value);
+   if(n && n.finger!==finger){finger=n.finger;render();return}
+   g.notes=g.notes.filter(k=>k.finger!==finger);
+   if(!n)g.notes.push({note:pitch,finger,duration_ms});
+   render();
+  });
+  if(i>=7){b.className='black';b.style.left=(100*x[i]/168-4)+'%'}
+  if(n){b.classList.add('on');const tag=document.createElement('strong');tag.textContent=n.finger;b.prepend(tag)}
+ });
+ let focus;
+ groups.forEach((s,i)=>{
+  const b=button('timeline','',()=>{index=i;finger=s.notes[0]?.finger??2;render()});
+  for(const [tag,text] of [['small',(i+1)+'   ·   '+s.t+' ms'],['b',s.notes.map(n=>n.note).join(' + ')||'—'],['small',s.notes.map(n=>n.finger+' 指').join('  ')]]){
+   const e=document.createElement(tag);e.textContent=text;b.append(e);
+  }
+  if(i===index){focus=b;b.className='selected'}
+ });
+ focus.scrollIntoView({block:'nearest',inline:'nearest'});
+ try{const live=validate(groups);notice(groups.length+' 步  ·  '+(live?'可跟练与演示':'五指示范 / 延音'));$('export').disabled=false}
+ catch(e){notice(e.message,true);$('export').disabled=true}
+}
+$('start').onchange=()=>{current().t=Number($('start').value);render()};
+$('length').onchange=()=>{if(active()){active().duration_ms=Number($('length').value);render()}};
+$('append').onclick=()=>{
+ const g=groups.at(-1);
+ if(!g.notes.length){notice('先完成最后一步',true);return}
+ groups.push({t:g.t+Math.max(...g.notes.map(n=>n.duration_ms))+125,notes:[]});index=groups.length-1;render();
+};
+$('remove').onclick=()=>{groups.splice(index,1);if(!groups.length)groups=[{t:0,notes:[]}];index=Math.min(index,groups.length-1);render()};
+$('new').onclick=()=>{if(confirm('清空当前编排？请先导出需要保留的曲谱。')){groups=[{t:0,notes:[]}];index=0;$('title').value='新曲';render()}};
+function parse(text,csv){
+ if(!csv)return JSON.parse(text);
+ const [head,...lines]=text.trim().split(/\r?\n/);
+ if(head.trim()!=='time_ms,duration_ms,note,finger')throw Error('CSV 表头请参考 joy-five.csv');
+ return {notes:lines.filter(l=>l.trim()).map(line=>{
+  const [t,d,n,f]=line.split(',');return {time_ms:+t,duration_ms:+d,note:n.trim(),finger:+f};
+ })};
+}
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  const score=parse(await f.text(),/\.csv$/i.test(f.name)),byTime=new Map();
+  if(!score.notes.length)throw Error('文件中没有音符');
+  for(const {time_ms:t,note,finger,duration_ms} of score.notes){
+   if(!byTime.has(t))byTime.set(t,{t,notes:[]});
+   byTime.get(t).notes.push({note,finger,duration_ms});
+  }
+  const list=[...byTime.values()].sort((a,b)=>a.t-b.t);validate(list);
+  groups=list;index=0;finger=current().notes[0].finger;$('title').value=score.title||f.name.split('.')[0];render();
+ }catch(err){notice('导入失败，'+err.message,true)}
+ finally{e.target.value=''}
+};
+$('export').onclick=()=>{
+ validate(groups);
+ const title=$('title').value.trim()||'piano';
+ const notes=groups.flatMap(g=>g.notes.map(n=>({time_ms:g.t,...n})));
+ const a=document.createElement('a');a.download=title+'.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({title,notes},null,2)],{type:'application/json'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+};
+render();
+</script>
+</html>

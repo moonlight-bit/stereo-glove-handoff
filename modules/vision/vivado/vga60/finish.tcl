@@ -1,4 +1,4 @@
-launch_runs impl_1 -to_step write_bitstream -jobs 1
+launch_runs impl_1 -to_step write_bitstream -jobs [expr {$piano_j6 ? 4 : 1}]
 wait_on_run impl_1
 if {[get_property PROGRESS [get_runs impl_1]] ne "100%"} {error "Compact implementation failed"}
 open_run impl_1

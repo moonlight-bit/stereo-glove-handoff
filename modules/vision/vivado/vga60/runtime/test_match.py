@@ -57,6 +57,16 @@ def markers(cal, angles, hidden=(), noise=False):
 
 
 class MatchTests(unittest.TestCase):
+    def test_prepared_right_is_exact_and_one_use(self):
+        a,b=Matcher(self.path,'dual'),Matcher(self.path,'dual')
+        raw,_=markers(self.cal,[30.,45.])
+        a.prepare_right(*raw[0])
+        self.assertEqual(a.process(raw,1.),b.process(raw,1.))
+        a.prepare_right(*raw[0])
+        other,_=markers(self.cal,[40.,50.],hidden=(0,3))
+        self.assertEqual(a.process(other,1.02),b.process(other,1.02))
+        self.assertIsNone(a.prepared)
+
     def test_glare_requires_round_visible_rim(self):
         point = dict(color='green', u=121.5, v=97.5, bbox=[105,80,36,34], area_px=330)
         adjusted, = _visible([point], True)
@@ -110,6 +120,21 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(detector.process(raw, 2.3)['degrees'], {})
         full, _ = markers(self.cal, [40, 20])
         self.assertEqual(detector.process(full, 2.4)['status'], 'both')
+
+    def test_optional_green_blue_red_middle(self):
+        for colors in (('blue','red','green'),('green','blue','red')):
+            raw,xyz=markers(self.cal,[31,16])
+            for rows,_ in raw:
+                for r,color in zip(rows[3:],colors):
+                    r['color']=color
+            if colors[0]=='green':
+                self.assertFalse(Matcher(self.path,'dual').process(raw,0)['degrees'])
+            m=Matcher(self.path,'dual',allow_gbr=True)
+            doc=m.process(raw,0)
+            self.assertEqual(doc['status'],'both')
+            np.testing.assert_allclose(doc['xyz_mm']['middle'],xyz[3:],atol=.001)
+            for rows,_ in raw:rows.pop(3)
+            self.assertNotIn('middle',m.process(raw,.01)['degrees'])
 
     def test_invalid(self):
         detector = Matcher(self.path, 'index')

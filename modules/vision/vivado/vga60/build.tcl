@@ -6,6 +6,11 @@ set camera_dir [file join $here camera]
 set geometry_dir [file join $camera_dir hls_geometry]
 set root $here
 set project_dir [file normalize [file join $variant build]]
+set piano_j6 [info exists ::env(PIANO_J6_BUILD)]
+if {$piano_j6} {
+ set project_dir [file normalize $::env(PIANO_J6_BUILD)]
+ if {[file exists $project_dir]} {error "Choose a new PIANO_J6_BUILD directory"}
+}
 set output_dir [file join $project_dir release]
 create_project -force vxyz $project_dir -part xc7z015clg485-2
 file mkdir $output_dir
@@ -89,6 +94,7 @@ connect_bd_net [get_bd_pins zero2/dout] [get_bd_pins marker_bridge/s_tkeep]
 connect_bd_net [get_bd_pins zero1/dout] [get_bd_pins marker_bridge/s_tvalid] [get_bd_pins marker_bridge/s_tlast] [get_bd_pins marker_bridge/v_tready]
 connect_bd_net [get_bd_pins camera/observation] [get_bd_pins ingress/observation]
 connect_bd_net [get_bd_pins ingress/sensor_config] [get_bd_pins camera/sensor_config]
+if {$piano_j6} {source [file join $variant ../hdmi/piano_j6.tcl]}
 assign_bd_address
 foreach {cell intf address} {capture_vdma S_AXI_LITE 0x43000000 camera_gpio S_AXI 0x41200000 marker_dma S_AXI_LITE 0x40400000 markers s_axi_control 0x43C20000 marker_geometry s_axi_control 0x43C40000 ingress S_AXI 0x43C60000} {assign_bd_address -offset $address -range 0x10000 -target_address_space [get_bd_addr_spaces ps7/Data] [get_bd_addr_segs $cell/$intf/*] -force}
 validate_bd_design

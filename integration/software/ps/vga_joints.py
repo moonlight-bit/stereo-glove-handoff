@@ -97,6 +97,9 @@ class Output:
                                   (1,0,0,0), bend, (0,0,0), reset=doc['seq']==0,
                                   camera_valid=False, imu_valid=False)
             self.sock.sendto(payload, self.hand)
+        # A same-board consumer may also queue this exact, already encoded
+        # frame. The file and existing network payloads remain unchanged.
+        return data
 
     def close(self):
         if self.sock:
@@ -208,6 +211,8 @@ def main():
     p.add_argument('--thresholds', type=Path)
     p.add_argument('--pclk', action='store_true',
                    help='Use the PCLK/AEC release, PL in both eyes and green/blue rim centres')
+    p.add_argument('--free-running', action='store_true',
+                   help='J6: never hold camera SOF during VDMA rearm')
     p.add_argument('--sparse-l', action='store_true',
                    help='low light: PL R + sparse native L search on the same frame')
     p.add_argument('--output', type=Path, default=Path('/dev/shm/joints.json'))
@@ -254,7 +259,7 @@ def main():
     try:
         if args.trace:
             trace = args.trace.open('x')
-        hw = open_hardware(config(args.thresholds), pclk=args.pclk)
+        hw = open_hardware(config(args.thresholds), pclk=args.pclk, hold_sof=not args.free_running)
         if hw.control.read(0x58) != 10:
             raise RuntimeError('expected profile 5; do not mix camera modes')
         result = run(hw, args.mode, matcher, output, args.frames,

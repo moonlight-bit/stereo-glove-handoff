@@ -157,6 +157,20 @@ class TestDriver(unittest.TestCase):
         self.assertEqual(c.memory.reads, [slice(v.OUTPUT, v.OUTPUT + 80)] * 6)
         self.assertEqual(c[0x38], 0)
 
+    def test_free_running_rearm_never_holds_camera(self):
+        h, c = self.hw, self.c
+        h.hold_sof = False
+        for slot in v.SLOTS:
+            h.start_capture(slot)
+            token = h.acquire_pair()
+            self.assertEqual(token['base'], slot)
+            h.eyes(token)
+            h.release_pair()
+        h.close()
+        self.assertFalse(any(addr == 0x54 for addr, _ in c.log))
+        self.assertEqual(c.log.count((0x34, 1)), len(v.SLOTS))
+        self.assertEqual(c[0x38], 0)
+
     def test_single_eye_and_snapshot(self):
         h = self.hw
         h.start_capture(v.SLOTS[2])

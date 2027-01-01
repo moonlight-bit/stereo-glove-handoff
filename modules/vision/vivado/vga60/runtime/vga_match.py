@@ -106,8 +106,8 @@ def _visible(rows, glare=False):
             yield row
 
 
-def _pairs(groups, geo, single, sparse_l=False):
-    rect = [geo.rectify(i, group) for i, group in enumerate(groups)]
+def _pairs(groups, geo, single, sparse_l=False, right=None):
+    rect = (right if right is not None else geo.rectify(0,groups[0]), geo.rectify(1,groups[1]))
     bins = []
     for color in range(3):
         paired = []
@@ -147,10 +147,11 @@ def _angle(pts):
 class Matcher:
     """One stateful matcher per stream. Never returns previously seen points."""
 
-    def __init__(self, npz_path, mode, sparse_l=False, glare=False):
+    def __init__(self, npz_path, mode, sparse_l=False, glare=False, allow_gbr=False):
         if glare and sparse_l:
             raise ValueError('Glare mode requires two PL region tables')
         self.glare = glare
+        self.allow_gbr = allow_gbr
         if mode not in ('index', 'middle', 'dual'):
             raise ValueError('Unsupported joint mode')
         self.geo = SparseGeometry(npz_path)
@@ -160,8 +161,19 @@ class Matcher:
         self.prev = (None, None)
         self.uv = None
         self.locked = None
+        self.prepared = None
+
+    def prepare_right(self, rows, errors):
+        """Process the validated right table while PL scans the left image."""
+        self.prepared = None
+        if not errors and not self.single:
+            bins = candidates(_visible(rows,self.glare), None, .18 if self.glare else .36)
+            uv = self.geo.rectify(0,bins) if all(bins) else None
+            self.prepared = rows,bins,uv
 
     def process(self, raw, now):
+        prepared,self.prepared = self.prepared,None
+        right = None
         out = dict(degrees={}, status='hardware', xyz_mm={}, uv={})
         if len(raw) != 2 or any(errors for _, errors in raw):
             return out
@@ -172,14 +184,17 @@ class Matcher:
             last = self.uv[eye] if self.single and fresh else None
             # Sparse L counts votes within a local patch. Black dropouts are
             # possible inside the box, unlike a single connected component.
-            bins = candidates(_visible(rows, self.glare), last,
-                              .18 if self.glare or (eye and self.sparse_l) else .36)
+            if eye == 0 and prepared and prepared[0] is rows:
+                _,bins,right = prepared
+            else:
+                bins = candidates(_visible(rows, self.glare), last,
+                                  .18 if self.glare or (eye and self.sparse_l) else .36)
             for color, group in zip(COLORS, bins):
                 if not group:
                     out['status'] = 'missing_{}_{}'.format(eye, color)
                     return out
             groups.append(bins)
-        paired = _pairs(groups, self.geo, self.single, self.sparse_l)
+        paired = _pairs(groups, self.geo, self.single, self.sparse_l, right)
         if self.single:
             # A single marked finger always carries RGB. Dual mode uses
             # RGB for index and BRG for middle and forbids shared blobs.
@@ -189,7 +204,7 @@ class Matcher:
                 return out
             selected, status = [options[0]], 'ok'
         else:
-            selected, status = match(paired, prev)
+            selected, status = match(paired, prev, allow_gbr=self.allow_gbr)
         out['status'] = status
         for name, item in zip(self.names, selected):
             if item is not None:

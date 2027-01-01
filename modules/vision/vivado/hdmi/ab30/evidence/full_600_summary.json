@@ -1,0 +1,22 @@
+{
+  "status": "COMPLETED_NOT_FPS_ACCEPTED",
+  "frames": 600,
+  "completed_hz": 29.906148365202398,
+  "display_updates": 600,
+  "mode": "full",
+  "frame_errors": 0,
+  "source_gaps": 0,
+  "source_hz": 29.954409209456273,
+  "render_submitted_hz": 29.906148365202398,
+  "display_vdma_status": "0x10000",
+  "note": "VGA60 experimental; completion rate and HDMI new-image rate require board measurement. XYZ disabled until VGA calibration.",
+  "scanout_ack_count": 599,
+  "scanout_ack_hz": 29.949131211326893,
+  "display_diagnostics": {
+    "underflows": 2,
+    "format_errors": 0,
+    "locked": true
+  },
+  "camera_overflows": null,
+  "camera_overflow_observable": false
+}
