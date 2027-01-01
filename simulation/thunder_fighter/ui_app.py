@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import ctypes
+import io
 import math
 import os
 from pathlib import Path
 import subprocess
 import sys
 import time
+import webbrowser
 
 import numpy as np
 import pygame
 
+from board_switcher import BoardManager, RpsHttpClient
 from engine import Enemy, ThunderFighterEngine
 from gesture_mapper import ControlState, GestureMapper
 from hand3d_renderer import ShadowHand3DRenderer
@@ -150,12 +153,13 @@ class KeyboardMouseSimulator:
 class ThunderFighterApp:
     """Unified HiDPI Sci-Fi Command Hub & 2-Zone Widescreen Tactical Cockpit."""
 
-    MODES = ("manual", "demo", "udp", "vga60")
+    MODES = ("manual", "demo", "udp", "vga60", "rps")
     MODE_TITLES = {
         "manual": "键鼠交互试玩",
         "demo": "自动体感演示",
         "udp": "HAND v2 硬件",
         "vga60": "VGA60 双目关节",
+        "rps": "裸手先手猜拳",
     }
 
     def __init__(
@@ -225,6 +229,12 @@ class ThunderFighterApp:
 
         self.bg_procs: list[subprocess.Popen] = []
         self.sim_sender_proc: subprocess.Popen | None = None
+        self.board_mgr = BoardManager()
+        self.rps_client = RpsHttpClient(board_ip=self.board_mgr.board_ip)
+        self._pw_modal_target: str | None = None
+        self._pw_input: str = ""
+        self._rps_last_jpg: bytes | None = None
+        self._rps_surf: pygame.Surface | None = None
 
         self.start_monotonic = time.monotonic()
         self.click_zones: list[tuple[str, pygame.Rect]] = []
@@ -383,7 +393,23 @@ class ThunderFighterApp:
             self.udp_receiver.close()
         if self.vga_receiver is not None:
             self.vga_receiver.close()
+        self.rps_client.stop()
         pygame.quit()
+
+    def _request_board_switch(self, app_key: str, enter_mode: str) -> None:
+        if enter_mode == "rps":
+            self.view_state = "rps"
+            self.mode = "rps"
+            self.rps_client.start()
+        else:
+            self.enter_game(enter_mode)
+        if self.board_mgr.active_app == app_key:
+            return
+        if self.board_mgr.has_password():
+            self.board_mgr.switch_to(app_key)
+        else:
+            self._pw_modal_target = app_key
+            self._pw_input = ""
 
     def enter_game(self, mode: str) -> None:
         self.mode = mode
@@ -461,6 +487,28 @@ class ThunderFighterApp:
             self.enter_game("udp")
         elif action == "start_vga60":
             self.enter_game("vga60")
+            if self.board_mgr.has_password() and self.board_mgr.active_app != "vga_joints":
+                self.board_mgr.switch_to("vga_joints")
+        elif action == "start_rps":
+            self._request_board_switch("rps", "rps")
+        elif action == "board_connect_vga":
+            self._request_board_switch("vga_joints", "vga60")
+        elif action == "board_piano_hint":
+            self.board_mgr.status_text = "PianoMotion 空间钢琴接口已预留 (接入钢琴分支后一键切换)"
+        elif action == "rps_go":
+            self.rps_client.trigger_go()
+        elif action == "rps_open_browser":
+            webbrowser.open(f"http://{self.board_mgr.board_ip}:18769/")
+        elif action == "pw_cancel":
+            self._pw_modal_target = None
+            self._pw_input = ""
+        elif action == "pw_confirm":
+            if self._pw_modal_target and self._pw_input:
+                self.board_mgr.password = self._pw_input
+                target = self._pw_modal_target
+                self._pw_modal_target = None
+                self._pw_input = ""
+                self.board_mgr.switch_to(target)
         elif action == "back_menu":
             self.view_state = "menu"
         elif action == "cycle_mode":
@@ -508,6 +556,16 @@ class ThunderFighterApp:
                         self._handle_action(act)
                         break
             if event.type == pygame.KEYDOWN:
+                if self._pw_modal_target is not None:
+                    if event.key == pygame.K_ESCAPE:
+                        self._handle_action("pw_cancel")
+                    elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                        self._handle_action("pw_confirm")
+                    elif event.key == pygame.K_BACKSPACE:
+                        self._pw_input = self._pw_input[:-1]
+                    elif event.unicode and event.unicode.isprintable():
+                        self._pw_input += event.unicode
+                    continue
                 if self.view_state == "menu":
                     if event.key == pygame.K_ESCAPE:
                         return False
@@ -518,11 +576,22 @@ class ThunderFighterApp:
                     elif event.key == pygame.K_3:
                         self.enter_game("udp")
                     elif event.key == pygame.K_4:
-                        self.enter_game("vga60")
+                        self._handle_action("start_vga60")
+                    elif event.key == pygame.K_5:
+                        self._handle_action("start_rps")
                     elif event.key == pygame.K_v:
                         self.dark_theme = not self.dark_theme
                     elif event.key == pygame.K_m:
                         self.mapper.mirror_x = not self.mapper.mirror_x
+                elif self.view_state == "rps":
+                    if event.key == pygame.K_ESCAPE:
+                        self.view_state = "menu"
+                    elif event.key == pygame.K_SPACE:
+                        self.rps_client.trigger_go()
+                    elif event.key == pygame.K_b:
+                        self._handle_action("rps_open_browser")
+                    elif event.key == pygame.K_v:
+                        self.dark_theme = not self.dark_theme
                 else:
                     if event.key == pygame.K_ESCAPE:
                         self.view_state = "menu"
@@ -756,20 +825,20 @@ class ThunderFighterApp:
             self.click_zones.append((act, row_r))
 
         # --------------------------------------------------------------
-        # Right Column: 3 Spacious Mode Launch Cards (x=664, y=90, w=860)
+        # Right Column: 4 Mode Launch Cards (x=664, y=90, w=860)
         # --------------------------------------------------------------
-        sec_hdr = self.font_h1.render("选择运行模式启动系统", True, pal["text_main"])
+        sec_hdr = self.font_h1.render("选择体感应用或运行模式", True, pal["text_main"])
         self.screen.blit(sec_hdr, (self.sx(668), self.sy(92)))
-        sec_hint = self.font_sm.render("提示：按 [Enter] 直接进入键鼠试玩  |  游戏中按 [Esc] 可随时返回本启动台", True, pal["text_sub"])
-        self.screen.blit(sec_hint, (self.sx(915), self.sy(96)))
+        sec_hint = self.font_sm.render("提示：按 [Enter] 键鼠试玩 · [4] 进双目战机 · [5] 进裸手猜拳 · [Esc] 返回", True, pal["text_sub"])
+        self.screen.blit(sec_hint, (self.sx(945), self.sy(96)))
 
         mode_cards = [
             (
                 "01",
                 "键鼠交互试玩模式",
                 "无硬件推荐 · 单机即刻体验完整手势映射",
-                "鼠标平移控制手掌 (X, Y) 走位  ·  Q / E 倾斜手腕偏转主炮弹幕  ·  左键食指主炮连射",
-                "右键中指锁定齐射追踪导弹  ·  Shift 五指张开六边形护盾  ·  F / 空格 五指握拳 EMP 全屏清弹",
+                "鼠标控制手掌 (X, Y) 走位 · Q/E 倾斜偏转弹幕 · 左键食指连射 · 右键中指导弹",
+                "Shift 五指张开六边形护盾 · F / 空格 五指握拳 EMP 全屏清弹",
                 "start_manual",
                 (56, 189, 248),
                 "立即开玩  Enter →",
@@ -778,112 +847,294 @@ class ThunderFighterApp:
                 "02",
                 "全手势自动体感演示模式",
                 "课堂答辩 / 投屏推荐 · 收到板端数据自动无缝接管",
-                "内置 100Hz 全手势战术编排流，完整展示三维走位、侧倾扫射、导弹锁定、张手护盾与 Boss 战",
-                "包含“模拟视觉自遮挡下握拳照常释放全屏清弹”高光演示；接入开发板 UDP 后自动切换为实机操控",
+                "内置 100Hz 全手势战术编排流，展示三维走位、侧倾扫射、导弹、护盾与 Boss 战",
+                "包含遮挡握拳清弹演示；接入开发板 UDP 后自动切换为实机操控",
                 "start_demo",
                 (52, 211, 153),
                 "启动演示  [2] →",
             ),
             (
                 "03",
-                "ACZ7015 开发板实时体感模式",
-                f"硬件实机联调 · HAND v2 (:{self.udp_port}) 或 VGA60 双指流 (:47001)",
-                "支持 board_stream.py 100Hz HAND v2 融合流 (47000)，以及 vga_joints.py 64Hz 双目双指流 (47001)",
-                "内置双目丢点预测保持与单指/双指自适应；按 [3] 进 HAND v2 (:47000)，按 [4] 进 VGA60 (:47001)",
-                "start_udp",
+                "ACZ7015 体感雷霆战机 (双目 / HAND v2)",
+                f"实时动捕联调 · VGA60 双指流 (:47001) 或 HAND v2 (:{self.udp_port})",
+                "贴色标双目 64Hz 追踪：食指主炮、中指导弹、张手护盾、手腕倾斜偏转弹幕",
+                "按 [4] 进入 VGA60 (:47001)，按 [3] 进 HAND v2；已输过密码时自动切板端",
+                "start_vga60",
                 (192, 132, 252),
-                "进入联调  [3] →",
+                "进入战机  [4] →",
+            ),
+            (
+                "04",
+                "ACZ7015 裸手先手猜拳 (RPS)",
+                "免戴色标手套 · 自动切换开发板程序 + 原生实时对战屏",
+                "基于双目裸手轮廓与反制锁定算法，无需重启板卡即可与雷霆战机秒切",
+                "点击直接自动停掉战机推流、启动板端 arena.py (:18769) 并显示对战画面",
+                "start_rps",
+                (251, 146, 60),
+                "切板端并开玩  [5] →",
             ),
         ]
 
         for idx, (num, m_title, m_tag, line1, line2, act, acol, btn_lbl) in enumerate(mode_cards):
-            cy = 134 + idx * 214
-            crect = self.srect(664, cy, 860, 194)
+            cy = 132 + idx * 158
+            crect = self.srect(664, cy, 860, 146)
             hov = crect.collidepoint(mx, my)
 
-            pygame.draw.rect(self.screen, pal["card_hover"] if hov else pal["card_bg"], crect, border_radius=self.sv(14))
+            pygame.draw.rect(self.screen, pal["card_hover"] if hov else pal["card_bg"], crect, border_radius=self.sv(12))
             pygame.draw.rect(
                 self.screen,
                 acol if hov else pal["border"],
                 crect,
                 width=max(2, self.sv(2.2)) if hov else max(1, self.sv(1.2)),
-                border_radius=self.sv(14),
+                border_radius=self.sv(12),
             )
-            # Left vertical neon accent bar
-            bar_r = pygame.Rect(crect.x + self.sv(2), crect.y + self.sv(18), max(4, self.sv(6)), crect.height - self.sv(36))
+            bar_r = pygame.Rect(crect.x + self.sv(2), crect.y + self.sv(14), max(4, self.sv(6)), crect.height - self.sv(28))
             pygame.draw.rect(self.screen, acol, bar_r, border_radius=3)
 
-            # Number badge
-            nb_r = self.srect(688, cy + 20, 46, 36)
+            nb_r = self.srect(684, cy + 14, 42, 32)
             pygame.draw.rect(self.screen, pal["header_pill"], nb_r, border_radius=self.sv(8))
             pygame.draw.rect(self.screen, acol, nb_r, width=1, border_radius=self.sv(8))
-            nbs = self.font_h2.render(num, True, acol)
+            nbs = self.font_body_b.render(num, True, acol)
             self.screen.blit(nbs, (nb_r.centerx - nbs.get_width() // 2, nb_r.centery - nbs.get_height() // 2))
 
-            # Title & Tag pill
-            ts = self.font_h1.render(m_title, True, pal["text_main"])
-            self.screen.blit(ts, (self.sx(748), self.sy(cy + 22)))
+            ts = self.font_h2.render(m_title, True, pal["text_main"])
+            self.screen.blit(ts, (self.sx(738), self.sy(cy + 14)))
 
             tag_s = self.font_xs_b.render(m_tag, True, acol)
-            self.screen.blit(tag_s, (self.sx(748), self.sy(cy + 56)))
+            self.screen.blit(tag_s, (self.sx(738), self.sy(cy + 44)))
 
-            # Action CTA button on top-right of card
-            cta_s = self.font_body_b.render(btn_lbl, True, (8, 14, 26) if self.dark_theme else (255, 255, 255))
+            cta_s = self.font_sm_b.render(btn_lbl, True, (8, 14, 26) if self.dark_theme else (255, 255, 255))
             cta_r = pygame.Rect(
-                crect.right - cta_s.get_width() - self.sv(44),
-                crect.y + self.sv(22),
-                cta_s.get_width() + self.sv(26),
-                self.sv(38),
+                crect.right - cta_s.get_width() - self.sv(38),
+                crect.y + self.sv(16),
+                cta_s.get_width() + self.sv(22),
+                self.sv(32),
             )
-            pygame.draw.rect(self.screen, acol, cta_r, border_radius=self.sv(19))
-            self.screen.blit(cta_s, (cta_r.x + self.sv(13), cta_r.centery - cta_s.get_height() // 2))
+            pygame.draw.rect(self.screen, acol, cta_r, border_radius=self.sv(16))
+            self.screen.blit(cta_s, (cta_r.x + self.sv(11), cta_r.centery - cta_s.get_height() // 2))
 
-            # Divider & two spacious feature bullet lines
             pygame.draw.line(
                 self.screen,
                 pal["border"],
-                (self.sx(688), self.sy(cy + 92)),
-                (crect.right - self.sv(22), self.sy(cy + 92)),
+                (self.sx(684), self.sy(cy + 72)),
+                (crect.right - self.sv(18), self.sy(cy + 72)),
                 1,
             )
-            self.screen.blit(self.font_sm.render("•  " + line1, True, pal["text_main"]), (self.sx(688), self.sy(cy + 108)))
-            self.screen.blit(self.font_sm.render("•  " + line2, True, pal["text_sub"]), (self.sx(688), self.sy(cy + 142)))
+            self.screen.blit(self.font_xs.render("•  " + line1, True, pal["text_main"]), (self.sx(684), self.sy(cy + 84)))
+            self.screen.blit(self.font_xs.render("•  " + line2, True, pal["text_sub"]), (self.sx(684), self.sy(cy + 112)))
 
             self.click_zones.append((act, crect))
 
-        # Bottom Auxiliary Diagnostic Toolbar (x=664, y=782, w=860, h=106)
-        self._draw_panel_box(664, 780, 860, 108, None, pal)
-        tool_info = self.font_sm_b.render("辅助调试工具：", True, pal["accent"])
-        self.screen.blit(tool_info, (self.sx(686), self.sy(800)))
-        tool_sub = self.font_xs.render(
-            "如需与 MuJoCo 3D 虚拟手同屏双开，可运行 so101_twin/udp_relay.py 将 47000 转发至 47001 与 47005，并在左侧切换端口为 47005。",
+        # Bottom Board Switcher & Diagnostic Toolbar (x=664, y=774, w=860, h=114)
+        self._draw_panel_box(664, 774, 860, 114, None, pal)
+        b_col = (248, 113, 113) if self.board_mgr.last_error else ((251, 191, 36) if self.board_mgr.busy else (52, 211, 153))
+        b_lbl = self.font_sm_b.render(f"开发板调度：{self.board_mgr.status_text}", True, b_col)
+        self.screen.blit(b_lbl, (self.sx(684), self.sy(790)))
+
+        btn_specs = [
+            ("一键切板端→双目战机", "board_connect_vga", 684, 826, 206, (192, 132, 252)),
+            ("一键切板端→裸手猜拳", "start_rps", 902, 826, 206, (251, 146, 60)),
+            ("空间钢琴 (接口预留)", "board_piano_hint", 1120, 826, 178, (148, 163, 184)),
+            ("原始监视器", "open_monitor", 1310, 826, 194, pal["accent"]),
+        ]
+        for b_txt, b_act, bx, by, bw, b_ac in btn_specs:
+            br = self.srect(bx, by, bw, 42)
+            bh = br.collidepoint(mx, my)
+            pygame.draw.rect(self.screen, pal["card_hover"] if bh else pal["card_inner"], br, border_radius=self.sv(8))
+            pygame.draw.rect(self.screen, b_ac if bh else pal["border_bright"], br, width=1, border_radius=self.sv(8))
+            bs = self.font_xs_b.render(b_txt, True, b_ac if bh else pal["text_main"])
+            self.screen.blit(bs, (br.centerx - bs.get_width() // 2, br.centery - bs.get_height() // 2))
+            self.click_zones.append((b_act, br))
+
+        if self._pw_modal_target is not None:
+            self._draw_password_modal(pal)
+
+    def _draw_password_modal(self, pal: dict[str, tuple[int, int, int]]) -> None:
+        overlay = pygame.Surface((self.win_w, self.win_h), pygame.SRCALPHA)
+        overlay.fill((4, 8, 18, 190))
+        self.screen.blit(overlay, (0, 0))
+
+        box = self.srect(460, 310, 640, 260)
+        pygame.draw.rect(self.screen, pal["card_bg"], box, border_radius=self.sv(14))
+        pygame.draw.rect(self.screen, pal["accent"], box, width=2, border_radius=self.sv(14))
+
+        t = self.font_h1.render("请输入 ACZ7015 开发板 SSH 密码", True, pal["text_main"])
+        self.screen.blit(t, (box.x + self.sv(28), box.y + self.sv(24)))
+        sub = self.font_sm.render(
+            f"账号: {self.board_mgr.user}@{self.board_mgr.board_ip}  (仅本次运行缓存在内存中，用于自动切换板端应用)",
             True,
             pal["text_sub"],
         )
-        self.screen.blit(tool_sub, (self.sx(686), self.sy(854)))
+        self.screen.blit(sub, (box.x + self.sv(28), box.y + self.sv(66)))
 
-        mon_btn = self.srect(810, 794, 330, 38)
-        hov_m = mon_btn.collidepoint(mx, my)
-        pygame.draw.rect(self.screen, pal["card_hover"] if hov_m else pal["card_inner"], mon_btn, border_radius=self.sv(8))
-        pygame.draw.rect(self.screen, pal["border_bright"], mon_btn, width=1, border_radius=self.sv(8))
-        ms = self.font_sm_b.render("打开独立 HAND v2 原始数据监视器", True, pal["text_main"])
-        self.screen.blit(ms, (mon_btn.centerx - ms.get_width() // 2, mon_btn.centery - ms.get_height() // 2))
-        self.click_zones.append(("open_monitor", mon_btn))
+        inp_r = self.srect(488, 412, 584, 48)
+        pygame.draw.rect(self.screen, pal["card_inner"], inp_r, border_radius=self.sv(8))
+        pygame.draw.rect(self.screen, pal["border_bright"], inp_r, width=2, border_radius=self.sv(8))
+        masked = "•" * len(self._pw_input) if self._pw_input else "请输入密码后按 Enter 确认..."
+        ms = self.font_body.render(masked, True, pal["text_main"] if self._pw_input else pal["text_sub"])
+        self.screen.blit(ms, (inp_r.x + self.sv(14), inp_r.centery - ms.get_height() // 2))
 
-        sim_btn = self.srect(1160, 794, 340, 38)
-        hov_s = sim_btn.collidepoint(mx, my)
-        pygame.draw.rect(self.screen, pal["card_hover"] if hov_s else pal["card_inner"], sim_btn, border_radius=self.sv(8))
-        pygame.draw.rect(self.screen, (52, 211, 153) if sim_live else pal["border_bright"], sim_btn, width=1, border_radius=self.sv(8))
-        ss = self.font_sm_b.render(
-            "停止后台 100Hz 模拟 UDP 流" if sim_live else "启动后台 100Hz 模拟 UDP 流并进联调",
-            True,
-            (52, 211, 153) if sim_live else pal["accent"],
-        )
-        self.screen.blit(ss, (sim_btn.centerx - ss.get_width() // 2, sim_btn.centery - ss.get_height() // 2))
-        if sim_live:
-            self.click_zones.append(("toggle_sim_udp", sim_btn))
+        ok_r = self.srect(790, 492, 130, 44)
+        ca_r = self.srect(942, 492, 130, 44)
+        pygame.draw.rect(self.screen, (52, 211, 153), ok_r, border_radius=self.sv(10))
+        pygame.draw.rect(self.screen, pal["card_inner"], ca_r, border_radius=self.sv(10))
+        pygame.draw.rect(self.screen, pal["border"], ca_r, width=1, border_radius=self.sv(10))
+        oks = self.font_body_b.render("确认切换", True, (8, 14, 26))
+        cas = self.font_body_b.render("取消 Esc", True, pal["text_main"])
+        self.screen.blit(oks, (ok_r.centerx - oks.get_width() // 2, ok_r.centery - oks.get_height() // 2))
+        self.screen.blit(cas, (ca_r.centerx - cas.get_width() // 2, ca_r.centery - cas.get_height() // 2))
+        self.click_zones.clear()
+        self.click_zones.append(("pw_confirm", ok_r))
+        self.click_zones.append(("pw_cancel", ca_r))
+
+    def _draw_rps_screen(self, pal: dict[str, tuple[int, int, int]]) -> None:
+        self.click_zones.clear()
+        mx, my = pygame.mouse.get_pos()
+
+        # Top Bar
+        top_r = self.srect(20, 14, 1520, 56)
+        pygame.draw.rect(self.screen, pal["card_bg"], top_r, border_radius=self.sv(12))
+        pygame.draw.rect(self.screen, pal["border"], top_r, width=1, border_radius=self.sv(12))
+
+        title_s = self.font_h1.render("ACZ7015 裸手先手猜拳 · 统一控制终端", True, pal["text_main"])
+        self.screen.blit(title_s, (self.sx(40), top_r.centery - title_s.get_height() // 2))
+
+        st_col = (248, 113, 113) if self.board_mgr.last_error else ((251, 191, 36) if self.board_mgr.busy else (52, 211, 153))
+        st_s = self.font_sm_b.render(self.board_mgr.status_text, True, st_col)
+        self.screen.blit(st_s, (self.sx(500), top_r.centery - st_s.get_height() // 2))
+
+        for lbl, act, bx, bw, col in [
+            ("开始对战 [Space]", "rps_go", 1040, 165, (52, 211, 153)),
+            ("打开网页版 [B]", "rps_open_browser", 1218, 148, pal["accent"]),
+            ("← 返回启动台 [Esc]", "back_menu", 1378, 148, (251, 146, 60)),
+        ]:
+            br = self.srect(bx, 22, bw, 40)
+            hov = br.collidepoint(mx, my)
+            pygame.draw.rect(self.screen, pal["card_hover"] if hov else pal["card_inner"], br, border_radius=self.sv(10))
+            pygame.draw.rect(self.screen, col, br, width=1, border_radius=self.sv(10))
+            bs = self.font_sm_b.render(lbl, True, col)
+            self.screen.blit(bs, (br.centerx - bs.get_width() // 2, br.centery - bs.get_height() // 2))
+            self.click_zones.append((act, br))
+
+        connected, state, jpg = self.rps_client.snapshot()
+        if jpg is not None and jpg is not self._rps_last_jpg:
+            try:
+                self._rps_surf = pygame.image.load(io.BytesIO(jpg)).convert()
+                self._rps_last_jpg = jpg
+            except Exception:
+                pass
+
+        # Left Panel: Live Camera Feed + Big Countdown Overlay
+        self._draw_panel_box(20, 84, 880, 804, "实时双目右眼画面 (http://192.168.137.99:18769)", pal, (251, 146, 60))
+        cam_r = self.srect(42, 134, 836, 627)
+        pygame.draw.rect(self.screen, (10, 14, 24), cam_r, border_radius=self.sv(8))
+        if self._rps_surf is not None:
+            scaled = pygame.transform.smoothscale(self._rps_surf, (cam_r.width, cam_r.height))
+            self.screen.blit(scaled, cam_r.topleft)
         else:
-            self.click_zones.append(("sim_and_enter_udp", sim_btn))
+            wait_msg = "正在连接开发板猜拳画面 (:18769)..." if not self.board_mgr.busy else self.board_mgr.status_text
+            ws = self.font_h2.render(wait_msg, True, pal["text_sub"])
+            self.screen.blit(ws, (cam_r.centerx - ws.get_width() // 2, cam_r.centery - ws.get_height() // 2))
+
+        box = state.get("box")
+        if isinstance(box, (list, tuple)) and len(box) == 4 and box[2] > 0 and box[3] > 0:
+            bx = cam_r.x + int(float(box[0]) / 160.0 * cam_r.width)
+            by = cam_r.y + int(float(box[1]) / 120.0 * cam_r.height)
+            bw = int(float(box[2]) / 160.0 * cam_r.width)
+            bh = int(float(box[3]) / 120.0 * cam_r.height)
+            pygame.draw.rect(self.screen, (52, 211, 153), (bx, by, bw, bh), width=2, border_radius=4)
+
+        phase = str(state.get("phase") or "idle")
+        big_cue = ""
+        cue_col = (52, 211, 153)
+        if phase == "count":
+            t_ms = float(state.get("t", 0.0))
+            sec_left = max(1, int(math.ceil(-t_ms / 1000.0))) if t_ms < 0 else 1
+            big_cue = str(sec_left)
+            cue_col = (248, 113, 113) if state.get("present") else (251, 191, 36)
+        elif phase == "throw" and (not state.get("entered")) and state.get("ready"):
+            big_cue = "出拳！"
+            cue_col = (52, 211, 153)
+
+        if big_cue:
+            cs_big = self.font_hero.render(big_cue, True, cue_col)
+            pad_w = max(self.sv(110), cs_big.get_width() + self.sv(44))
+            pad_h = cs_big.get_height() + self.sv(24)
+            badge = pygame.Surface((pad_w, pad_h), pygame.SRCALPHA)
+            pygame.draw.rect(badge, (10, 18, 28, 220), badge.get_rect(), border_radius=self.sv(14))
+            pygame.draw.rect(badge, cue_col, badge.get_rect(), width=3, border_radius=self.sv(14))
+            badge.blit(cs_big, (pad_w // 2 - cs_big.get_width() // 2, pad_h // 2 - cs_big.get_height() // 2))
+            self.screen.blit(badge, (cam_r.centerx - pad_w // 2, cam_r.centery - pad_h // 2))
+
+        pygame.draw.rect(self.screen, pal["border_bright"], cam_r, width=1, border_radius=self.sv(8))
+
+        if phase == "count":
+            if state.get("present"):
+                status_line = "请把手移出镜头外，等到「出拳！」再伸手"
+            elif state.get("ready"):
+                status_line = "已确认空场 · 请在画外摆好手势，准备出拳"
+            else:
+                status_line = "正在确认空场..."
+        elif phase == "throw":
+            status_line = "立即出拳！把摆好的手势伸到画面中央" if not state.get("entered") else "已入镜，保持手势等待锁定..."
+        elif phase == "reveal":
+            status_line = "本局已判分！按 [Space] 开始下一局"
+        elif connected:
+            status_line = "已连接开发板 · 按 [Space] 或点击右上角「开始对战」"
+        else:
+            status_line = "等待板端猜拳服务上线..."
+
+        cs = self.font_h2.render(status_line, True, cue_col if phase in ("count", "throw") else (251, 191, 36))
+        self.screen.blit(cs, (self.sx(46), self.sy(786)))
+        tip = self.font_sm.render("提示：手腕在左、指尖朝右伸入画面中央；可随时按 [Esc] 切回雷霆战机。", True, pal["text_sub"])
+        self.screen.blit(tip, (self.sx(46), self.sy(830)))
+
+        # Right Panel: Throw Cards & Scoreboard
+        self._draw_panel_box(920, 84, 620, 804, "实时对弈与战绩统计", pal, (56, 189, 248))
+        label_map = {
+            0: "石头",
+            1: "剪刀",
+            2: "布",
+            -1: "等待出拳",
+            "rock": "石头",
+            "scissors": "剪刀",
+            "paper": "布",
+            None: "等待出拳",
+            "": "等待出拳",
+        }
+        robot_raw = state.get("choice", state.get("machine", state.get("robot")))
+        robot_g = label_map.get(robot_raw, str(robot_raw if robot_raw is not None else "等待"))
+        player_g = label_map.get(state.get("player"), str(state.get("player") if state.get("player") is not None else "等待"))
+
+        for idx, (who, val, ry, ac) in enumerate([
+            ("开发板反制手势", robot_g, 146, (56, 189, 248)),
+            ("玩家最终识别", player_g, 356, (52, 211, 153)),
+        ]):
+            cr = self.srect(948, ry, 564, 180)
+            pygame.draw.rect(self.screen, pal["card_inner"], cr, border_radius=self.sv(12))
+            pygame.draw.rect(self.screen, ac, cr, width=1, border_radius=self.sv(12))
+            self.screen.blit(self.font_h2.render(who, True, pal["text_sub"]), (cr.x + self.sv(22), cr.y + self.sv(20)))
+            vs = self.font_hero.render(val, True, ac)
+            self.screen.blit(vs, (cr.centerx - vs.get_width() // 2, cr.y + self.sv(78)))
+
+        res_obj = state.get("result") if isinstance(state.get("result"), dict) else {}
+        win_key = res_obj.get("winner") or state.get("verdict") or state.get("winner")
+        win_map = {"human": "玩家获胜！", "machine": "开发板获胜", "draw": "平局", "void": "本局无效"}
+        verdict = win_map.get(win_key, str(win_key or "等待本局开赛"))
+        vr = self.srect(948, 566, 564, 110)
+        pygame.draw.rect(self.screen, pal["card_inner"], vr, border_radius=self.sv(12))
+        pygame.draw.rect(self.screen, pal["border_bright"], vr, width=1, border_radius=self.sv(12))
+        vrs = self.font_h1.render(f"本局结果：{verdict}", True, (251, 191, 36))
+        self.screen.blit(vrs, (vr.centerx - vrs.get_width() // 2, vr.centery - vrs.get_height() // 2))
+
+        scores_raw = state.get("scores")
+        scores = scores_raw if isinstance(scores_raw, dict) else {}
+        sc_txt = f"胜 {scores.get('human', 0)}  ·  负 {scores.get('machine', 0)}  ·  平 {scores.get('draw', 0)}  ·  无效 {scores.get('void', 0)}"
+        scs = self.font_h1.render(sc_txt, True, pal["text_main"])
+        self.screen.blit(scs, (self.sx(1230) - scs.get_width() // 2, self.sy(730)))
+
+        if self._pw_modal_target is not None:
+            self._draw_password_modal(pal)
 
     # ------------------------------------------------------------------
     # SCREEN B: 2-Zone Widescreen Tactical Cockpit (运行界面)
@@ -1455,6 +1706,8 @@ class ThunderFighterApp:
 
             if self.view_state == "menu":
                 self._draw_menu_screen(dt, pal)
+            elif self.view_state == "rps":
+                self._draw_rps_screen(pal)
             else:
                 self.click_zones.clear()
                 self._draw_game_topbar(pal)
